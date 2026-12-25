@@ -2,7 +2,7 @@
   "name": "Minimal",
   "short": "minimal",
   "description": "毛玻璃监控面板，卡片与表格双视图，背景可换 / A frosted-glass monitoring dashboard with card and table views and a configurable background.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "lizhenmiao",
   "url": "https://github.com/lizhenmiao/komari-theme-minimal",
   "preview": "preview.png",
