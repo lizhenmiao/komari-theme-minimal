@@ -1,28 +1,31 @@
 /**
- * 首页容器：取数据、算派生值、持有交互状态，然后交给当前皮肤排版。
+ * 首页：取数据、算派生值、持有交互状态，交给 components/ 排版。
  *
  * 视图选择属于访客，存在本地；运营者配置的 `defaultView` 只决定首次访问的
- * 初始值。风格则相反 —— 由运营者决定，访客没有切换入口。
+ * 初始值。
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
 
-import AppleIndexView from '../skins/apple/IndexView'
-import ClassicIndexView from '../skins/classic/IndexView'
-import VercelIndexView from '../skins/vercel/IndexView'
+import AttentionPanel from '../components/AttentionPanel'
+import GroupChips, { ALL_GROUPS } from '../components/GroupChips'
+import Header from '../components/Header'
+import NodeCard from '../components/NodeCard'
+import NodeTable from '../components/NodeTable'
+import { SkeletonGrid, SkeletonTable } from '../components/Skeleton'
+import Stats from '../components/Stats'
+import { CARD_GRID } from '../components/cardGrid'
 import { useNodes, useGroups, useTotals } from '../hooks/useNodes'
+import { usePingTracks } from '../hooks/usePingTracks'
 import { useThemeSettings } from '../hooks/useThemeSettings'
 import { attentionList } from '../lib/attention'
 import { authEntryOf } from '../lib/auth'
 import { getState, subscribe } from '../lib/store'
-import type { IndexModel, View } from '../skins/model'
+import type { View } from '../components/ViewToggle'
 
 const VIEW_STORAGE_KEY = 'km-minimal-view'
 const GROUP_STORAGE_KEY = 'km-minimal-group'
-
-/** 「全部」不是真实分组名，用空串表示，免得和某个叫「全部」的组撞名。 */
-const ALL_GROUPS = ''
 
 function readStoredView(): View | null {
   try {
@@ -42,6 +45,7 @@ function readStoredGroup(): string {
 }
 
 export default function Index() {
+  const { t } = useTranslation()
   const settings = useThemeSettings()
   const nodes = useNodes(settings.featuredNodes)
   const totals = useTotals()
@@ -116,34 +120,67 @@ export default function Index() {
    */
   const attention = useMemo(() => attentionList(nodes), [nodes])
 
-  const sitename = publicInfo?.sitename || 'Komari'
-
   /*
    * 首屏骨架的条件是「还在加载且一个节点都没有」。
    * 不能只看 loading —— 轮询期间它会反复置位，已有数据时退回骨架会整页闪。
    */
   const firstLoad = loading && nodes.length === 0
+  const grid = activeView === 'grid'
 
-  const model: IndexModel = {
-    sitename,
-    totals,
-    authEntry: authEntryOf(viewer),
-    settings,
-    nodes,
-    visibleNodes,
-    groups,
-    activeGroup,
-    onGroupChange: changeGroup,
-    view: activeView,
-    onViewChange: changeView,
-    cardTasks,
-    pingLatest,
-    attention,
-    firstLoad,
-    empty: !loading && nodes.length === 0,
-  }
+  // 分段历史只有卡片会画，表格视图下不请求。
+  const cardTaskIds = useMemo(() => cardTasks.map((task) => task.id), [cardTasks])
+  const pingTracks = usePingTracks(cardTaskIds, settings.showPing && grid)
 
-  if (settings.style === 'classic') return <ClassicIndexView {...model} />
-  if (settings.style === 'vercel') return <VercelIndexView {...model} />
-  return <AppleIndexView {...model} />
+  return (
+    <>
+      <Header
+        sitename={publicInfo?.sitename || 'Komari'}
+        description={publicInfo?.description ?? ''}
+        authEntry={authEntryOf(viewer)}
+        view={activeView}
+        onViewChange={changeView}
+      />
+      <main className="km-main km-page-index km-wrap flex flex-col gap-[18px]">
+        <Stats totals={totals} loading={firstLoad} />
+
+        {settings.showAttention && !firstLoad && <AttentionPanel entries={attention} />}
+
+        <GroupChips
+          groups={groups}
+          active={activeGroup}
+          total={nodes.length}
+          onChange={changeGroup}
+        />
+
+        {firstLoad && (grid ? <SkeletonGrid /> : <SkeletonTable />)}
+
+        {!loading && nodes.length === 0 && (
+          <p className="py-16 text-center text-km-dim">{t('state.empty')}</p>
+        )}
+
+        {visibleNodes.length > 0 &&
+          (grid ? (
+            <section className={`km-index-grid ${CARD_GRID}`}>
+              {visibleNodes.map((node) => (
+                <NodeCard
+                  key={node.client.uuid}
+                  node={node}
+                  settings={settings}
+                  pingTasks={cardTasks}
+                  pingLatest={pingLatest}
+                  pingTracks={pingTracks}
+                />
+              ))}
+            </section>
+          ) : (
+            <NodeTable
+              nodes={visibleNodes}
+              settings={settings}
+              pingTasks={cardTasks}
+              pingLatest={pingLatest}
+            />
+          ))}
+      </main>
+    </>
+  )
 }

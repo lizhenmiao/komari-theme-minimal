@@ -183,19 +183,24 @@ export interface PingRecord {
  * public:listMetricDefinitions，和这个文件里的状态结构不是一套命名。
  */
 
-/** 界面风格。管理员在后台选，访客不能改。 */
-export type SkinName = 'classic' | 'vercel' | 'apple'
+/** 背景。管理员在后台选，访客不能改。 */
+export type BackgroundName = 'silver' | 'none' | 'custom'
 
 /** 访客没自己选过外观时的初始值。 */
 export type DefaultAppearance = 'system' | 'light' | 'dark'
 
 /** 合并默认值之后的主题设置。 */
 export interface ThemeSettings {
-  /** 界面风格。三种皮肤共用同一套数据与换算，只换展示层。 */
-  style: SkinName
+  /**
+   * 背景。`custom` 只在图片地址有效时才会出现 —— 地址没填或不合法时，
+   * 读取设置那一层已经退回 `silver`。
+   */
+  background: BackgroundName
+  /** 自定义背景图地址，已校验过形式。不用自定义图时是空串。 */
+  backgroundImage: string
   /** 访客的 `appearance` 偏好缺失时用这个值。访客自己切过之后以访客为准。 */
   defaultAppearance: DefaultAppearance
-  /** 首页「需要注意」板块。仅 vercel / apple 皮肤有这个区块。 */
+  /** 首页「需要注意」板块。 */
   showAttention: boolean
   defaultView: 'grid' | 'table'
   refreshInterval: number

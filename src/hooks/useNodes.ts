@@ -176,7 +176,6 @@ export interface NodeTotals {
   netOut: number
   trafficUp: number
   trafficDown: number
-  averageLoad: number
 }
 
 export function useTotals(): NodeTotals {
@@ -199,7 +198,6 @@ function computeTotals(): NodeTotals {
   let netOut = 0
   let trafficUp = 0
   let trafficDown = 0
-  let loadSum = 0
 
   for (const client of visible) {
     const status = statuses[client.uuid]
@@ -209,7 +207,6 @@ function computeTotals(): NodeTotals {
       // 只有在线节点计入瞬时速率，否则离线节点的残留读数会永久虚高总量。
       netIn += status.net_in
       netOut += status.net_out
-      loadSum += status.load
     }
     // 累计流量在节点离线后依然有意义，照常累加。
     trafficUp += status.net_total_up
@@ -223,7 +220,6 @@ function computeTotals(): NodeTotals {
     netOut,
     trafficUp,
     trafficDown,
-    averageLoad: online > 0 ? loadSum / online : 0,
   }
 
   totalsClients = clients

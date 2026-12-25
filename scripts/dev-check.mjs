@@ -143,9 +143,12 @@ async function main() {
     /*
      * 等到卡片和实时状态都到位。只等卡片会踩竞态：卡片在元数据到达时就渲染，
      * 实时状态晚一个来回，那之前所有状态点都是离线态。
+     *
+     * 必须匹配元素上的 class 属性，不能只找类名：开发态的样式表是内联在页面里的，
+     * 光找 `km-node-card` 会被 CSS 文本命中，卡片还没渲染就开始断言。
      */
     await session.load(`${origin}/`, {
-      waitFor: (html) => html.includes('km-node-card') && html.includes('km-dot-live'),
+      waitFor: (html) => /class="km-node-card\b/.test(html) && /class="[^"]*\bkm-dot-live\b/.test(html),
       timeoutMs: 60_000,
     })
     const home = await session.evaluate(PROBE)

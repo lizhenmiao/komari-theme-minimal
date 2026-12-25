@@ -336,7 +336,32 @@ async function main() {
     check('延迟按任务拆成多条序列', latency.length > 1, `${latency.length} 条`)
     const tagged = latency.flatMap((s) => s.points ?? [])
     check('点上带 task_id 标签', typeof tagged[0]?.tags?.task_id === 'string')
-    check('丢失的探测用 -1', tagged.some((p) => p.value === -1))
+
+    /*
+     * 卡片的分段条按任务各查一次，靠 tags 把别的任务滤掉；丢包率用 ping.loss
+     * 算，再拿它还原被 -1 拉低的延迟。Delta 是固定数据里会丢包的节点。
+     */
+    const lossy = nodes.find((node) => node.name.startsWith('Delta'))
+    const filtered = await rpc('public:queryMetrics', {
+      entity_ids: [lossy.uuid],
+      metric_keys: ['ping.latency_ms', 'ping.loss'],
+      tags: { task_id: '1' },
+      hours: 4,
+      downsample: true,
+      max_points: 200,
+      aggregation: 'avg',
+    })
+    const pointsOf = (key) =>
+      filtered.series.filter((s) => s.metric_key === key).flatMap((s) => s.points ?? [])
+    const probes = pointsOf('ping.latency_ms')
+    const losses = pointsOf('ping.loss')
+    check('tags 只留指定任务', probes.length > 0 && probes.every((p) => p.tags?.task_id === '1'))
+    check('丢失的探测用 -1', probes.some((p) => p.value === -1))
+    check('ping.loss 是 0/1', losses.length > 0 && losses.every((p) => p.value === 0 || p.value === 1))
+    check(
+      '延迟与丢包的采样一一对应',
+      losses.length === probes.length && losses.every((p, i) => (p.value === 1) === (probes[i].value === -1)),
+    )
     check(
       '丢失只用 -1，不是任意负数',
       tagged.filter((p) => p.value < 0).every((p) => p.value === -1),

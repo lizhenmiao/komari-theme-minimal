@@ -39,10 +39,11 @@ export default function Footer({ html }: FooterProps) {
      *
      * <main> 上同样的类能正常工作，是因为它在普通 block 容器里，不是弹性子项。
      */
-    <footer className="km-footer mx-auto w-full max-w-[1560px] px-3.5 pt-1 pb-7 lg:px-5">
+    <footer className="km-footer km-wrap pt-8 pb-7">
+      {/* 垫一块玻璃：背景图的亮部正好可能落在这里，小字直接压上去看不清。 */}
       <div
-        className="flex flex-wrap items-center justify-between gap-2 border-t km-hair pt-3.5
-          text-[12.5px] text-km-faint"
+        className="km-glass flex flex-wrap items-center justify-between gap-2 rounded-[18px] px-4 py-3
+          text-[12.5px] text-km-dim sm:px-5"
       >
         {/* 主题出处留在左侧，和右侧运营者的内容分列两端，免得被读成一组。 */}
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -68,7 +69,7 @@ export default function Footer({ html }: FooterProps) {
           和 custom_head / custom_body 相同的设置通道，Komari 本身也原样渲染。
         */}
         {html && (
-          <div className="km-footer-custom km-num" dangerouslySetInnerHTML={{ __html: html }} />
+          <div className="km-footer-custom" dangerouslySetInnerHTML={{ __html: html }} />
         )}
       </div>
     </footer>

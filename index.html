@@ -33,23 +33,27 @@
     <meta name="description" content="A simple server monitor tool." />
 
     <script>
-      // Apply the stored appearance and interface style before first paint so
-      // dark-mode loads do not flash white and the style does not swap after
-      // the first frame.
+      // Apply the stored appearance and background before first paint so
+      // dark-mode loads do not flash white and the background does not swap
+      // after the first frame.
       //
       // The `appearance` key is shared with the default theme and belongs to
       // the visitor. The two `km-minimal-*` keys are a cache of the operator's
       // configured settings, which only arrive with GET /api/public: they are
-      // written by src/hooks/useSkin.ts and read here. Keep the key names in
-      // sync with that file. On a first visit the cache is empty and the
-      // manifest default (apple) is used until the settings land.
+      // written by src/hooks/useBackground.ts and read here. Keep the key names
+      // and the URL rule in sync with that file. On a first visit the cache is
+      // empty and the manifest default (silver) is used until settings land.
       ;(function () {
-        var style = 'apple'
+        var root = document.documentElement
+        var background = 'silver'
         var fallback = 'system'
         try {
-          var cachedStyle = localStorage.getItem('km-minimal-style')
-          if (cachedStyle === 'classic' || cachedStyle === 'vercel' || cachedStyle === 'apple') {
-            style = cachedStyle
+          var cached = localStorage.getItem('km-minimal-background')
+          if (cached === 'none') {
+            background = cached
+          } else if (cached && /^(https?:\/\/|\/(?!\/))/i.test(cached)) {
+            background = 'custom'
+            root.style.setProperty('--km-scene', 'url(' + JSON.stringify(cached) + ')')
           }
           var cachedDefault = localStorage.getItem('km-minimal-default-appearance')
           if (cachedDefault === 'light' || cachedDefault === 'dark' || cachedDefault === 'system') {
@@ -61,11 +65,11 @@
             pref === 'dark' ||
             (pref === 'system' &&
               window.matchMedia('(prefers-color-scheme: dark)').matches)
-          document.documentElement.classList.toggle('dark', dark)
+          root.classList.toggle('dark', dark)
         } catch (e) {
-          /* private mode or storage disabled: fall through to light + apple */
+          /* private mode or storage disabled: fall through to light + silver */
         }
-        document.documentElement.setAttribute('data-style', style)
+        root.setAttribute('data-bg', background)
       })()
     </script>
     <!--

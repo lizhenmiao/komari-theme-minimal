@@ -112,35 +112,41 @@ function stage(message) {
  * 额外的 mock 参数，让同一批断言也能对着降级后的服务端跑一遍。
  *   node scripts/render-check.mjs --no-rpc2
  *   node scripts/render-check.mjs --no-metrics
- *
- * 不传 --style 时，三套皮肤各渲染一遍：与皮肤无关的断言（数据、哨兵值、
- * i18n、路由）每套都跑，皮肤独有的 DOM 断言只在对应皮肤上跑。传了
- * --style=<名字> 就只跑那一套，调试时快一些。
+ *   node scripts/render-check.mjs --attention
  */
 const MOCK_FLAGS = process.argv.slice(2).filter((arg) => arg.startsWith('--'))
-
-const ALL_SKINS = ['classic', 'vercel', 'apple']
-const STYLE_FLAG = MOCK_FLAGS.find((flag) => flag.startsWith('--style='))
-const SKINS = STYLE_FLAG ? [STYLE_FLAG.slice('--style='.length)] : ALL_SKINS
-/** --style 由这里逐轮指定，命令行上那个不要重复传给 mock。 */
-const BASE_FLAGS = MOCK_FLAGS.filter((flag) => !flag.startsWith('--style='))
 
 async function main() {
   if (MOCK_FLAGS.length > 0) stage(`mock flags: ${MOCK_FLAGS.join(' ')}`)
 
   stage('writing SSR entry')
   await writeFile(ENTRY, ENTRY_SOURCE, 'utf8')
+  const mock = await startMock(MOCK_FLAGS)
 
   try {
-    /*
-     * SSR 包只构建一次，三套皮肤复用。皮肤由运行时的 theme_settings 决定，
-     * 不参与打包，没必要为每套皮肤重跑一次 vite build。
-     */
-    let entryUrl = null
-    for (const skin of SKINS) {
-      entryUrl = await runSkin(skin, entryUrl)
-    }
+    stage(`mock on port ${mock.port}, waiting for api`)
+    await waitForApi(mock.base)
+    stage('installing browser stubs')
+    installBrowserStubs(mock.port)
+
+    stage('building SSR bundle')
+    await buildSsrBundle()
+
+    stage('importing ssr bundle')
+    const mod = await import(pathToFileURL(join(OUT_DIR, 'entry.mjs')).href)
+    stage('rendering')
+    const { home, detail, snapshots } = await mod.render()
+    stage('asserting')
+    // 期望节点数从假服务端取，不写死 —— 加节点时不必回来改断言
+    const fixtures = (await (await fetch(`${mock.base}/api/nodes`)).json()).data
+    const expectedCards = fixtures.filter((node) => !node.hidden).length
+    // 离线的那台本来就没开 Swap，所以按开没开数就行
+    const expectedSwaps = fixtures.filter((node) => !node.hidden && node.swap_total > 0).length
+    assertSnapshots(snapshots)
+    assertHome(home, expectedCards, expectedSwaps)
+    assertDetail(detail)
   } finally {
+    mock.stop()
     await rm(ENTRY, { force: true })
     await rm(OUT_DIR, { force: true, recursive: true })
   }
@@ -149,46 +155,6 @@ async function main() {
   if (failures > 0) {
     console.log(`${failures} FAILED`)
     process.exit(1)
-  }
-}
-
-/**
- * 跑一套皮肤。
- *
- * `entryUrl` 为 null 时顺带构建 SSR 包，返回它供后续皮肤复用。每套皮肤各起
- * 一个假服务端：皮肤是通过 `theme_settings` 下发的，而 mock 的设置在启动时
- * 就定死了，换皮只能换一个实例。
- */
-async function runSkin(skin, entryUrl) {
-  stage(`===== skin: ${skin} =====`)
-  const mock = await startMock([...BASE_FLAGS, `--style=${skin}`])
-
-  try {
-    stage(`mock on port ${mock.port}, waiting for api`)
-    await waitForApi(mock.base)
-    stage('installing browser stubs')
-    installBrowserStubs(mock.port)
-
-    if (entryUrl === null) {
-      stage('building SSR bundle')
-      await buildSsrBundle()
-      entryUrl = pathToFileURL(join(OUT_DIR, 'entry.mjs')).href
-    }
-
-    stage('importing ssr bundle')
-    const mod = await import(entryUrl)
-    stage('rendering')
-    const { home, detail, snapshots } = await mod.render()
-    stage('asserting')
-    // 期望节点数从假服务端取，不写死 —— 加节点时不必回来改断言
-    const fixtures = (await (await fetch(`${mock.base}/api/nodes`)).json()).data
-    const expectedCards = fixtures.filter((node) => !node.hidden).length
-    assertSnapshots(snapshots)
-    assertHome(home, expectedCards, skin)
-    assertDetail(detail, skin)
-    return entryUrl
-  } finally {
-    mock.stop()
   }
 }
 
@@ -310,8 +276,8 @@ function assertSnapshots(snapshots) {
   check('useGroups 的读取函数引用稳定', snapshots.buildGroups)
 }
 
-function assertHome(html, expectedCards, skin) {
-  console.log(`\n首页 [${skin}]`)
+function assertHome(html, expectedCards, expectedSwaps) {
+  console.log('\n首页')
   check('渲染出非空内容', html.length > 500, `${html.length} 字符`)
   check('有布局的钩子类名', html.includes('km-main'))
   check('有导航栏的钩子类名', html.includes('km-navbar'))
@@ -328,41 +294,37 @@ function assertHome(html, expectedCards, skin) {
 
   check('保留版权行', html.includes('Powered by Komari Monitor.'))
   check('渲染出运营者的页脚 HTML', html.includes('mock footer'))
+
+  const count = (pattern) => (html.match(pattern) ?? []).length
+  check('每张卡片一个状态点', count(/km-ui-status-dot/g) === expectedCards)
+  check('在线节点带呼吸动画类名', html.includes('km-dot-live'))
+  // CPU / 内存 / 硬盘 / 流量四项各一条，Swap 的细条另算
+  const tracks = count(/km-track(?!-)/g)
+  check('每张卡片四条进度条', tracks === expectedCards * 4, `${tracks} 条，应为 ${expectedCards * 4}`)
+  check('系统写短名，悬停给全名', /data-tip="Debian GNU\/Linux 12 \(bookworm\)".*?>Debian 12<\/span>/.test(html))
+  check('核数写在负载旁边', />负载 [\d. ·]+<\/span><span[^>]*>4C<\/span>/.test(html))
+  check('渲染出 Swap 占用', /Swap <span[^>]*>\d+%/.test(html))
+  // 没开 Swap 的节点没有第二条；有的话悬停说明要点明哪条是哪条
+  const thin = count(/km-track-thin/g)
+  check('开了 Swap 的节点才有细条', thin === expectedSwaps, `${thin} 条，应为 ${expectedSwaps}`)
+  check('悬停说明区分粗条与细条', count(/内存（粗条）[^"]*Swap（细条）/g) === expectedSwaps)
+  check('渲染出档位胶囊', /class="km-tag" data-tone="bad"/.test(html))
+  check('渲染出延迟区块', html.includes('km-ui-ping'))
   /*
-   * 皮肤独有的 DOM 分开断言。
-   *
-   * 经典皮肤每张卡片四条分段仪表条 + 呼吸状态点；vercel 用细条；apple 用同心
-   * 环。合成一条「三者之一」的断言等于把原有覆盖放宽到形同虚设 —— 经典皮肤
-   * 丢了状态点也照样能过。
+   * 「需要注意」板块默认关闭，传 --attention 才由后台设置打开。假服务端有
+   * 1 台离线、1 台已过期，所以打开后必然非空。
    */
-  if (skin === 'classic') {
-    check('渲染出进度条', html.includes('km-ui-usage-bar'))
-    check('渲染出状态点', html.includes('km-ui-status-dot'))
-    check('在线节点带呼吸动画类名', html.includes('km-dot-live'))
-  } else {
-    check('渲染出档位徽章', html.includes('km-s-badge'), '没有 km-s-badge')
-    if (skin === 'apple') {
-      const rings = (html.match(/km-ui-rings/g) ?? []).length
-      check('每张卡片一组同心环', rings === expectedCards, `${rings} 组，应为 ${expectedCards}`)
-    } else {
-      check('渲染出细条', html.includes('km-s-track'), '没有 km-s-track')
-    }
-    /*
-     * 「需要注意」板块。假服务端有 1 台离线、1 台已过期，所以这一块必然非空；
-     * 传 --no-attention 时整块不该出现。
-     */
-    const wantAttention = !BASE_FLAGS.includes('--no-attention')
-    check(
-      wantAttention ? '渲染出「需要注意」板块' : '关掉后不渲染「需要注意」板块',
-      html.includes('km-index-attention') === wantAttention,
-    )
-  }
+  const wantAttention = MOCK_FLAGS.includes('--attention')
+  check(
+    wantAttention ? '打开后渲染「需要注意」板块' : '默认不渲染「需要注意」板块',
+    html.includes('km-index-attention') === wantAttention,
+  )
 
   // 必须是真实数据，不是占位符。
   check('接口里的节点名出现了', html.includes('Alpha'), '没有 Alpha')
   check('站点名来自 public info', html.includes('Komari Mock'))
   check('有百分比数值', /\d+%/.test(html))
-  check('有字节格式数值', /\d+(\.\d+)?\s?(MB|GB|TB)/.test(html))
+  check('有字节格式数值', /\d+(\.\d+)?[MGT] \/ \d+(\.\d+)?[MGT]/.test(html))
   check('有速率数值', /\/s/.test(html))
 
   // 哨兵值绝不能泄漏到 DOM 里。
@@ -399,10 +361,11 @@ function assertNoPlaceholders(html) {
   )
 }
 
-function assertDetail(html, skin) {
-  console.log(`\n详情页 [${skin}]`)
+function assertDetail(html) {
+  console.log('\n详情页')
   check('渲染出非空内容', html.length > 500, `${html.length} 字符`)
   check('有详情页的钩子类名', html.includes('km-page-instance'))
+  check('渲染出状态横幅', html.includes('km-instance-verdict'))
   check('渲染出当前值区块', html.includes('km-instance-current'))
   check('渲染出配置区块', html.includes('km-instance-info'))
   check('显示节点名', html.includes('Alpha'))

@@ -51,7 +51,7 @@ export function ratio(used: number, total: number): number | null {
   return Math.min(Math.max((used / total) * 100, 0), 100)
 }
 
-/** 在线时长的单位后缀。由调用方从 i18n 取，格式化本身不依赖 React。 */
+/** 时长的单位后缀。由调用方从 i18n 取，格式化本身不依赖 React。 */
 export interface UptimeUnits {
   day: string
   hour: string
@@ -72,6 +72,14 @@ export function formatUptime(seconds: number | undefined, units: UptimeUnits): s
   if (days > 0) return `${days} ${units.day} ${hours} ${units.hour}`
   if (hours > 0) return `${hours} ${units.hour} ${minutes} ${units.minute}`
   return `${minutes} ${units.minute}`
+}
+
+/** 只留最大的那个单位，给卡片上的胶囊用：「12 天」「3 小时」。 */
+export function formatDuration(seconds: number | undefined, units: UptimeUnits): string {
+  if (!seconds || !Number.isFinite(seconds) || seconds <= 0) return '—'
+  if (seconds >= 86400) return `${Math.floor(seconds / 86400)} ${units.day}`
+  if (seconds >= 3600) return `${Math.floor(seconds / 3600)} ${units.hour}`
+  return `${Math.max(Math.floor(seconds / 60), 1)} ${units.minute}`
 }
 
 /**
@@ -98,7 +106,7 @@ export function isLongTerm(iso: string | null): boolean {
 }
 
 /**
- * 到期日渲染成 MM/DD/YYYY。
+ * 到期日渲染成 YYYY-MM-DD。各地区对月日先后的习惯不同，这个写法没有歧义。
  *
  * 两种情况返回 null，由调用方决定文案：`iso` 为 null（后端的「永久」，
  * `expired_at: null` 是合法值）和判定为长期。
@@ -112,7 +120,7 @@ export function formatExpiry(iso: string | null): string | null {
   if (date.getFullYear() < 2) return null
   const mm = String(date.getMonth() + 1).padStart(2, '0')
   const dd = String(date.getDate()).padStart(2, '0')
-  return `${mm}/${dd}/${date.getFullYear()}`
+  return `${date.getFullYear()}-${mm}-${dd}`
 }
 
 /**
@@ -151,22 +159,62 @@ export function trafficUsed(status: NodeStatus, type: TrafficLimitType): number 
   }
 }
 
+export type BillingUnit = 'day' | 'month' | 'quarter' | 'halfYear' | 'year'
+
 /**
- * 价格文案；不该显示时返回 null。
- * `-1` 表示免费，`0` 表示运营者从未设置过。
+ * 计费天数归到读者习惯的周期。
+ *
+ * 区间照抄服务端续费时的判定（utils/renewal/renewal.go）：后台存的是天数，
+ * 365 和 366 都是「一年」，落在区间外的才按天显示。0 或负数是一次性，返回 null。
  */
-export function formatPrice(client: Client): string | null {
-  if (client.price === 0) return null
-  const currency = client.currency || '$'
-  if (client.price < 0) return 'Free'
-  const cycle = client.billing_cycle > 0 ? ` / ${client.billing_cycle}d` : ''
-  return `${client.price} ${currency}${cycle}`
+export function billingPeriod(days: number): { unit: BillingUnit; count: number } | null {
+  if (!Number.isFinite(days) || days <= 0) return null
+  const within = (low: number, high: number) => days >= low && days <= high
+  if (within(27, 32)) return { unit: 'month', count: 1 }
+  if (within(87, 95)) return { unit: 'quarter', count: 1 }
+  if (within(175, 185)) return { unit: 'halfYear', count: 1 }
+  if (within(360, 370)) return { unit: 'year', count: 1 }
+  if (within(720, 750)) return { unit: 'year', count: 2 }
+  if (within(1080, 1150)) return { unit: 'year', count: 3 }
+  if (within(1800, 1850)) return { unit: 'year', count: 5 }
+  return { unit: 'day', count: days }
+}
+
+/** 后台可能填三字母代码，常见的几个换成符号，省得卡片上的胶囊太长。 */
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+  CNY: '¥',
+  RMB: '¥',
+  JPY: 'JP¥',
+  HKD: 'HK$',
+  TWD: 'NT$',
+}
+
+/** 金额与货币拼在一起：符号写在前面，换不成符号的字母代码写在后面。 */
+export function formatMoney(amount: number, currency: string): string {
+  const raw = currency.trim() || '$'
+  const unit = CURRENCY_SYMBOLS[raw.toUpperCase()] ?? raw
+  return /[a-z]$/i.test(unit) ? `${amount} ${unit}` : `${unit}${amount}`
 }
 
 /** GPU 型号；节点上报字符串 `"None"` 时返回 null。 */
 export function formatGpu(name: string): string | null {
   if (!name || name === 'None') return null
   return name
+}
+
+/**
+ * 系统名的短写法，给卡片和表格用：「Debian GNU/Linux 12 (bookworm)」→「Debian 12」。
+ *
+ * 探针报的是发行版的完整名称，连同代号一起在窄处放不下。全名在详情页和悬停里。
+ */
+export function shortOs(os: string): string {
+  return os
+    .replace(/GNU\/Linux\s+/i, '')
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .trim()
 }
 
 /** 物理核数未知时是 `0`，这种情况就只显示逻辑核数。 */

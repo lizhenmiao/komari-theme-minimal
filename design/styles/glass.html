@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>风格样张 / 银白光线</title>
+    <script>
+      // 地址栏参数 ?theme=light 与 ?bg=plain 可直接打开某个状态，方便截图对比。
+      const params = new URLSearchParams(location.search)
+      if (params.get('theme') === 'light') document.documentElement.classList.remove('dark')
+      if (params.get('bg') === 'plain') document.documentElement.dataset.bg = 'plain'
+    </script>
+    <style>
+      /* ============================================================
+       * 风格样张：毛玻璃卡片 + 银白光线背景
+       * 背景只有黑白灰，状态的绿 / 橙 / 红是整页仅有的彩色。
+       * ============================================================ */
+      @font-face {
+        font-family: 'Inter';
+        src: url('fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+        font-weight: 100 900;
+        font-display: swap;
+      }
+      :root {
+        --base: #e6eaf1;
+        --scene: url('../../src/assets/silver-light.svg');
+        --scrim: rgb(240 243 248 / 0.18);
+        --panel: rgb(255 255 255 / 0.64);
+        --frost: blur(20px) saturate(135%);
+        --panel-hover: rgb(255 255 255 / 0.7);
+        --line: rgb(28 38 58 / 0.13);
+        --edge: rgb(255 255 255 / 0.85);
+        --hair: rgb(28 38 58 / 0.1);
+        --chip: rgb(28 38 58 / 0.06);
+        --text: #12151c;
+        --dim: #4b5260;
+        --faint: #5d6574;
+        --track: rgb(28 38 58 / 0.13);
+        --ok: #08704e;
+        --warn: #9a5200;
+        --bad: #c81e3a;
+        --ok-fill: #10b27c;
+        --warn-fill: #f29a11;
+        --bad-fill: #ef3f5b;
+        --shadow: 0 10px 34px rgb(40 55 85 / 0.12);
+        color-scheme: light;
+      }
+      .dark {
+        --base: #08090c;
+        --scene: url('../../src/assets/silver-dark.svg');
+        --scrim: rgb(5 6 9 / 0.12);
+        --panel: rgb(13 15 20 / 0.58);
+        /* 压低玻璃后面的亮度：背景高光落在卡片后时，小字仍有 4.5:1 的对比度。 */
+        --frost: blur(20px) saturate(135%) brightness(0.46);
+        --panel-hover: rgb(20 23 30 / 0.62);
+        --line: rgb(255 255 255 / 0.14);
+        --edge: rgb(255 255 255 / 0.13);
+        --hair: rgb(255 255 255 / 0.1);
+        --chip: rgb(255 255 255 / 0.09);
+        --text: #f3f5f8;
+        --dim: #b3b8c2;
+        --faint: #979dab;
+        --track: rgb(255 255 255 / 0.15);
+        --ok: #2fd39a;
+        --warn: #ffb03a;
+        --bad: #ff6b81;
+        --ok-fill: #18bf87;
+        --warn-fill: #ffa31a;
+        --bad-fill: #ff4d67;
+        --shadow: 0 14px 40px rgb(0 0 0 / 0.36);
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; margin: 0; }
+      ul { padding: 0; list-style: none; }
+      body {
+        min-height: 100vh;
+        background: var(--base);
+        color: var(--text);
+        font: 14px/1.5 'Inter', system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        font-feature-settings: 'cv11', 'tnum';
+        -webkit-font-smoothing: antialiased;
+      }
+      .scene {
+        position: fixed; inset: 0; z-index: -1;
+        background: linear-gradient(var(--scrim), var(--scrim)), var(--custom, var(--scene)) center / cover no-repeat;
+      }
+      /* 自选图片的明暗不可控，压一层底色保证卡片外的文字读得清。 */
+      [data-bg='custom'] { --scrim: rgb(240 243 248 / 0.42); }
+      .dark[data-bg='custom'] { --scrim: rgb(5 6 9 / 0.38); }
+      [data-bg='plain'] .scene { display: none; }
+
+      .wrap { max-width: 1400px; margin: 0 auto; padding: 0 24px 96px; }
+      .glass {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        box-shadow: inset 0 1px 0 var(--edge), var(--shadow);
+        -webkit-backdrop-filter: var(--frost);
+        backdrop-filter: var(--frost);
+      }
+
+      /* ---------- 顶栏 ---------- */
+      header { display: flex; align-items: center; gap: 12px; padding: 26px 0 30px; }
+      .logo { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; }
+      .site { font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
+      .tagline { padding-left: 12px; border-left: 1px solid var(--line); color: var(--dim); }
+      .acts { display: flex; gap: 8px; margin-left: auto; }
+      .round, .seg { height: 40px; border-radius: 999px; color: var(--text); }
+      .round { display: grid; place-items: center; width: 40px; }
+      .seg { display: flex; align-items: center; padding: 3px; }
+      .seg span { padding: 0 14px; line-height: 32px; border-radius: 999px; color: var(--dim); font-size: 13px; }
+      .seg .on { background: var(--text); color: var(--base); font-weight: 600; }
+
+      /* ---------- 统计 ---------- */
+      .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+      .stat { padding: 18px 22px; border-radius: 18px; }
+      .stat p { color: var(--dim); font-size: 14px; }
+      .stat b { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 22px; font-weight: 600; line-height: 1.3; }
+      .stat small { color: var(--dim); font-size: 13px; }
+      .stat .net { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 16px; }
+      .stat small { display: flex; flex-wrap: wrap; gap: 0 10px; }
+      .stat span { white-space: nowrap; }
+
+      .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 18px; }
+      .pill {
+        display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px;
+        border-radius: 999px; color: var(--dim); font-size: 13px; white-space: nowrap;
+      }
+      .pill.on { background: var(--text); border-color: var(--text); color: var(--base); font-weight: 600; }
+      .pill b { color: var(--text); font-weight: 600; }
+
+      /* ---------- 节点卡片 ---------- */
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 20px; }
+      .card {
+        display: flex; flex-direction: column; min-width: 0; padding: 18px 20px 18px;
+        border-radius: 20px; transition: transform 0.2s, background-color 0.2s;
+      }
+      .card:hover { transform: translateY(-2px); background: var(--panel-hover); }
+      .head { display: flex; align-items: center; gap: 10px; }
+      .head h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+      .head .flag { width: 20px; margin-left: auto; border-radius: 3px; box-shadow: 0 0 0 1px var(--line); }
+      .region-text { margin-left: auto; color: var(--dim); font-size: 12px; }
+      .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ok-fill); }
+      .dot.warn { background: var(--warn-fill); }
+      .dot.bad { background: var(--bad-fill); }
+      .dot.blue { background: #3f8cff; }
+
+      .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+      .tag { padding: 0 10px; border: 1px solid var(--hair); border-radius: 999px; background: var(--chip); color: var(--dim); font-size: 12px; line-height: 24px; white-space: nowrap; }
+      .tag.bad { border-color: transparent; background: color-mix(in srgb, var(--bad-fill) 20%, transparent); color: var(--bad); font-weight: 600; }
+      .tag.warn { border-color: transparent; background: color-mix(in srgb, var(--warn-fill) 20%, transparent); color: var(--warn); font-weight: 600; }
+      .tags .push { margin-left: auto; }
+
+      .live { display: contents; }
+      .off .live > * { opacity: 0.45; }
+      .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; margin-top: 16px; }
+      .m { min-width: 0; }
+      .m .top { display: flex; align-items: center; gap: 7px; height: 22px; }
+      .m .top svg.ico { flex: none; color: var(--faint); }
+      .m .top span { color: var(--dim); }
+      .m .top b { margin-left: auto; font-size: 15px; font-weight: 600; }
+      .m .trend { flex: 1; min-width: 0; height: 18px; margin: 0 4px; color: var(--ok-fill); }
+      .track { height: 4px; margin: 6px 0; overflow: hidden; border-radius: 9px; background: var(--track); }
+      .track i { display: block; height: 100%; border-radius: 9px; background: var(--ok-fill); transition: width 0.5s; }
+      .track i.warn { background: var(--warn-fill); }
+      .track i.bad { background: var(--bad-fill); }
+      .sub { overflow: hidden; color: var(--faint); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+      .t-ok { color: var(--ok); }
+      .t-warn { color: var(--warn); }
+      .t-bad { color: var(--bad); }
+
+      .net { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; margin-top: 14px; font-weight: 500; }
+      .net .exp { margin-left: auto; color: var(--faint); font-size: 12px; font-weight: 400; }
+
+      .ping { display: grid; grid-template-columns: 1fr 1fr; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--hair); }
+      .ping > div { min-width: 0; }
+      .ping > div:first-child { padding-right: 11px; border-right: 1px solid var(--hair); }
+      .ping > div:last-child { padding-left: 11px; }
+      .ping h4 { display: flex; justify-content: space-between; color: var(--faint); font-size: 12px; font-weight: 400; }
+      .line { display: flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 13px; }
+      .line .dot { width: 7px; height: 7px; }
+      .line b { margin-left: auto; font-weight: 600; }
+      .strip { display: flex; gap: 2px; height: 9px; margin-top: 4px; }
+      .strip i { flex: 1; border-radius: 1.5px; background: var(--track); }
+      .strip .ok { background: var(--ok-fill); }
+      .strip .warn { background: var(--warn-fill); }
+      .strip .bad { background: var(--bad-fill); }
+      .none { flex: 1; display: grid; place-items: center; min-height: 72px; margin-top: 14px; border-top: 1px solid var(--hair); color: var(--faint); font-size: 13px; }
+
+      /* ---------- 样张控制条，不属于界面 ---------- */
+      .ctrl {
+        position: fixed; left: 50%; bottom: 18px; z-index: 9; transform: translateX(-50%);
+        display: flex; gap: 2px; max-width: calc(100vw - 24px); padding: 4px; border-radius: 999px;
+        background: rgb(20 20 20 / 0.9); box-shadow: 0 8px 30px rgb(0 0 0 / 0.35);
+      }
+      .ctrl button, .ctrl label {
+        padding: 9px 14px; border: 0; border-radius: 999px; background: none;
+        color: rgb(255 255 255 / 0.74); font: 500 13px/1 inherit; font-family: inherit; white-space: nowrap; cursor: pointer;
+      }
+      .ctrl [aria-pressed='true'] { background: #fff; color: #111; }
+      .ctrl label:focus-within, .ctrl button:focus-visible { outline: 2px solid #fff; }
+      .ctrl input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+      @media (max-width: 900px) { .stats { grid-template-columns: 1fr 1fr; } }
+      @media (max-width: 600px) {
+        .wrap { padding: 0 14px 96px; }
+        .tagline, .acts .round:not(:last-child) { display: none; }
+        .stats { gap: 10px; }
+        .stat { padding: 14px 16px; }
+        .card { padding: 16px; }
+        .ctrl button, .ctrl label { padding: 9px 10px; font-size: 12px; }
+      }
+      @media (prefers-reduced-motion: reduce) { .card, .track i { transition: none; } }
+    </style>
+  </head>
+  <body>
+    <div class="scene" aria-hidden="true"></div>
+    <div class="wrap">
+      <header>
+        <span class="logo glass"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-7 5 14 3-7h5" /></svg></span>
+        <span class="site">Komari</span>
+        <span class="tagline">服务器状态一览</span>
+        <div class="acts">
+          <span class="seg glass"><span class="on">卡片</span><span>表格</span></span>
+          <span class="round glass"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18" /></svg></span>
+          <span class="round glass"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z" /></svg></span>
+        </div>
+      </header>
+      <section class="stats" id="stats"></section>
+      <div class="bar" id="groups"></div>
+      <section class="grid" id="grid"></section>
+    </div>
+
+    <div class="ctrl" role="group" aria-label="样张控制">
+      <button type="button" data-theme="dark">深色</button>
+      <button type="button" data-theme="light">浅色</button>
+      <button type="button" data-bg="scene">银白光线</button>
+      <button type="button" data-bg="plain">无背景</button>
+      <label>试自己的图片<input type="file" accept="image/*" id="file" /></label>
+    </div>
+
+    <script src="data.js"></script>
+    <script>
+      const R = window.RACK
+      const root = document.documentElement
+      const SLOTS = 24
+      const NODES = ['a1', 'b2', 'd4', 'i9', 'e5', 'f6', 'c3', 'k11', 'h8'].map((id) => R.NODES.find((n) => n.uuid === id))
+      const tone = (p) => (p >= 90 ? 'bad' : p >= 75 ? 'warn' : 'ok')
+      const pingTone = (ms) => (ms >= 250 ? 'bad' : ms >= 150 ? 'warn' : 'ok')
+      const text = (cls) => (cls === 'ok' ? '' : `t-${cls}`)
+      const size = (b) => R.fmtBytes(b).join('')
+
+      const ICONS = {
+        cpu: '<rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6 1.5V4M10 1.5V4M6 12v2.5M10 12v2.5M1.5 6H4M1.5 10H4M12 6h2.5M12 10h2.5"/>',
+        mem: '<rect x="1.5" y="4.5" width="13" height="7" rx="1.5"/><path d="M5 7v2M8 7v2M11 7v2"/>',
+        disk: '<rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 9.5h12M11 11.5h.5"/>',
+        flow: '<path d="M5 13V3M2.5 5.5 5 3l2.5 2.5M11 3v10M8.5 10.5 11 13l2.5-2.5"/>',
+      }
+      const icon = (k) => `<svg class="ico" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`
+
+      function metric(k, label, pct, sub, extra = '', shown) {
+        const t = pct == null ? 'ok' : tone(pct)
+        return `<div class="m"><div class="top">${icon(k)}<span>${label}</span>${extra}
+          <b class="${text(t)}">${shown ?? (pct == null ? '—' : `${pct.toFixed(1)}%`)}</b></div>
+          <div class="track"><i class="${t}" style="width:${Math.min(pct ?? 0, 100)}%"></i></div>
+          <p class="sub" title="${sub}">${sub}</p></div>`
+      }
+
+      /** CPU 标题旁的趋势线：过去两分钟，纵轴固定 0-100，不同机器之间可以比高低。 */
+      function trend(n, now) {
+        const pts = Array.from({ length: 30 }, (_, i) => {
+          const v = R.live(n, now - (29 - i) * 4)
+          return `${(i / 29) * 100},${(17 - (v.cpu / 100) * 15).toFixed(1)}`
+        })
+        return `<svg class="trend" viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts.join(' ')}" fill="none" stroke="currentColor" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`
+      }
+
+      const strip = (cells) => `<div class="strip">${cells.map(([c, title]) => `<i class="${c}" title="${title}"></i>`).join('')}</div>`
+
+      /** 每格 5 分钟，共 2 小时。丢失的格子按种子固定，刷新时不会乱跳。 */
+      function pingBlock(n, v, now) {
+        const tasks = R.PING_TASKS.filter((t) => n.ping[t.id] != null)
+        if (!tasks.length) return '<div class="none">未配置延迟探测</div>'
+        const rows = tasks.map((task) => {
+          const base = Math.floor(now / 300)
+          const cells = Array.from({ length: SLOTS }, (_, i) => {
+            const slot = base - SLOTS + 1 + i
+            const r = R.hash(`${n.uuid}-${task.id}-${slot}`)
+            const gone = !v.online && i >= SLOTS - 6
+            const spike = r > 0.94 ? 1.45 : 1
+            return { at: R.fmtClock(slot * 300), gone, ms: n.ping[task.id] * (0.92 + r * 0.16) * spike, loss: r < (n.loss ?? 0) * 3 ? 0.2 : 0 }
+          })
+          const seen = cells.filter((c) => !c.gone)
+          const loss = (seen.reduce((s, c) => s + c.loss, 0) / seen.length) * 100
+          const ms = v.ping[task.id]
+          const pt = ms == null ? '' : pingTone(ms)
+          const lt = loss >= 10 ? 'bad' : loss >= 1 ? 'warn' : 'ok'
+          return {
+            left: `<div class="line"><i class="dot ${pt}"></i>${task.name}<b class="${ms == null ? '' : `t-${pt}`}">${ms == null ? '—' : `${Math.round(ms)} ms`}</b></div>
+              ${strip(cells.map((c) => (c.gone ? ['', `${c.at} 无数据`] : [pingTone(c.ms), `${c.at}  ${Math.round(c.ms)} ms`])))}`,
+            right: `<div class="line"><i class="dot ${lt}"></i>${task.name}<b class="t-${lt}">${loss.toFixed(1)}%</b></div>
+              ${strip(cells.map((c) => (c.gone ? ['', `${c.at} 无数据`] : [c.loss ? 'warn' : 'ok', `${c.at}  丢包 ${c.loss * 100}%`])))}`,
+          }
+        })
+        return `<div class="ping"><div><h4><span>延迟</span><span>近 2 小时</span></h4>${rows.map((r) => r.left).join('')}</div>
+          <div><h4><span>丢包</span><span>近 2 小时</span></h4>${rows.map((r) => r.right).join('')}</div></div>`
+      }
+
+      function card(n, now) {
+        const v = R.live(n, now)
+        const list = R.issues(n, v).filter((i) => !i.minor)
+        const level = R.nodeLevel(n, v)
+        const dot = level === 'ok' ? '' : level === 'warm' ? 'warn' : 'bad'
+        const q = R.quotaPct(n, v)
+        const left = R.daysLeft(n)
+        const expiry = left == null ? '长期' : left < 0 ? '' : `剩 ${left} 天 · ${R.fmtDate(n.expires)}`
+        const price = n.price && n.price !== '0' ? n.price.replace(/^([\d.]+) USD$/, '$$$1').replace(/^([\d.]+) EUR$/, '€$1').replace(/^([\d.]+) GBP$/, '£$1') + ' / 月' : ''
+        const memSub = v.online
+          ? `${size((n.mem * v.mem) / 100)} / ${size(n.mem)}${v.swap == null ? '' : ` · Swap ${Math.round(v.swap)}%`}`
+          : `— / ${size(n.mem)}`
+        return `<article class="card glass ${v.online ? '' : 'off'}">
+          <div class="head"><i class="dot ${dot}"></i><h3>${R.esc(n.name)}</h3>${R.flag(n.region)}</div>
+          <div class="tags">
+            ${v.online ? `<span class="tag">在线 ${R.fmtDur(v.uptime, true)}</span>` : ''}
+            ${list.map((i) => `<span class="tag ${i.lv === 'hot' ? 'bad' : 'warn'}">${i.short}</span>`).join('')}
+            ${price ? `<span class="tag">${price}</span>` : ''}
+            ${n.tags.map((t, i) => `<span class="tag ${i ? '' : 'push'}">${R.esc(t)}</span>`).join('')}
+          </div>
+          <div class="live">
+            <div class="metrics">
+              ${metric('cpu', 'CPU', v.cpu, v.online ? `负载 ${v.load.map((x) => x.toFixed(2)).join(' · ')}` : `${n.cores} 核`, v.online ? trend(n, now) : '')}
+              ${metric('mem', '内存', v.mem, memSub)}
+              ${metric('disk', '硬盘', v.disk, `${size((n.disk * v.disk) / 100)} / ${size(n.disk)}`)}
+              ${q == null
+                ? metric('flow', '流量', null, `↑ ${size(v.total.up)} · ↓ ${size(v.total.down)}`, '', '不限量')
+                : metric('flow', '流量', q, `${size(R.quotaUsed(n, v))} / ${size(n.limit)}`)}
+            </div>
+            <div class="net"><span class="t-ok">↑ ${v.online ? `${size(v.up)}/s` : '—'}</span><span>↓ ${v.online ? `${size(v.down)}/s` : '—'}</span><span class="exp">${expiry}</span></div>
+            ${pingBlock(n, v, now)}
+          </div>
+        </article>`
+      }
+
+      function render() {
+        const now = Date.now() / 1000
+        const vals = NODES.map((n) => R.live(n, now))
+        const on = vals.filter((v) => v.online).length
+        const sum = (f) => vals.reduce((s, v) => s + f(v), 0)
+        document.getElementById('stats').innerHTML = `
+          <div class="stat glass"><p>服务器</p><b><i class="dot blue"></i>${NODES.length}</b></div>
+          <div class="stat glass"><p>在线</p><b><i class="dot"></i>${on}</b></div>
+          <div class="stat glass"><p>离线</p><b><i class="dot bad"></i>${NODES.length - on}</b></div>
+          <div class="stat glass"><p>网络</p><b class="net"><span>↑ ${size(sum((v) => v.up))}/s</span><span>↓ ${size(sum((v) => v.down))}/s</span></b><small><span>累计 ↑ ${size(sum((v) => v.total.up))}</span><span>↓ ${size(sum((v) => v.total.down))}</span></small></div>`
+        document.getElementById('grid').innerHTML = NODES.map((n) => card(n, now)).join('')
+      }
+
+      const counts = {}
+      for (const n of NODES) if (n.group) counts[n.group] = (counts[n.group] ?? 0) + 1
+      document.getElementById('groups').innerHTML =
+        `<span class="pill on">全部 ${NODES.length}</span>` +
+        Object.entries(counts).map(([g, c]) => `<span class="pill glass">${R.esc(g)} ${c}</span>`).join('')
+
+      // ---------- 样张控制 ----------
+      function sync() {
+        const theme = root.classList.contains('dark') ? 'dark' : 'light'
+        for (const b of document.querySelectorAll('.ctrl [data-theme]')) b.setAttribute('aria-pressed', b.dataset.theme === theme)
+        for (const b of document.querySelectorAll('.ctrl [data-bg]')) b.setAttribute('aria-pressed', b.dataset.bg === (root.dataset.bg ?? 'scene'))
+      }
+      document.querySelector('.ctrl').addEventListener('click', (e) => {
+        const b = e.target.closest('button')
+        if (!b) return
+        if (b.dataset.theme) root.classList.toggle('dark', b.dataset.theme === 'dark')
+        if (b.dataset.bg) {
+          root.style.removeProperty('--custom')
+          if (b.dataset.bg === 'scene') delete root.dataset.bg
+          else root.dataset.bg = b.dataset.bg
+        }
+        sync()
+      })
+      // 图片只在本机浏览器里打开，不会上传到任何地方。
+      document.getElementById('file').addEventListener('change', (e) => {
+        const f = e.target.files[0]
+        if (!f) return
+        root.style.setProperty('--custom', `url("${URL.createObjectURL(f)}")`)
+        root.dataset.bg = 'custom'
+        e.target.value = ''
+        sync()
+      })
+
+      sync()
+      render()
+      setInterval(render, 2000)
+    </script>
+  </body>
+</html>

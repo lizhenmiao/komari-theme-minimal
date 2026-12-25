@@ -38,9 +38,11 @@ async function loadFormat() {
   await writeFile(
     ENTRY,
     [
-      "export { formatExpiry, daysUntil, isLongTerm, formatBytes, formatSpeed, ratio, trafficUsed } from './src/lib/format'",
+      "export { formatExpiry, daysUntil, isLongTerm, formatBytes, formatSpeed, formatDuration, formatMoney, billingPeriod, ratio, shortOs, trafficUsed } from './src/lib/format'",
       "export { taskAppliesTo, tasksFor } from './src/lib/ping'",
       "export { nodeIssues, majorIssues, nodeLevel, attentionList, EXPIRY_ATTENTION_DAYS } from './src/lib/attention'",
+      "export { usageTone, latencyTone, lossTone, slotLossTone } from './src/lib/tone'",
+      "export { buildPingTracks, PING_SLOTS, PING_SLOT_SECONDS } from './src/lib/pingHistory'",
       "export { resolveSettings, DEFAULT_SETTINGS } from './src/hooks/useThemeSettings'",
       '',
     ].join('\n'),
@@ -68,7 +70,11 @@ async function main() {
     daysUntil,
     isLongTerm,
     formatSpeed,
+    formatDuration,
+    formatMoney,
+    billingPeriod,
     ratio,
+    shortOs,
     trafficUsed,
     taskAppliesTo,
     tasksFor,
@@ -77,6 +83,13 @@ async function main() {
     nodeLevel,
     attentionList,
     EXPIRY_ATTENTION_DAYS,
+    usageTone,
+    latencyTone,
+    lossTone,
+    slotLossTone,
+    buildPingTracks,
+    PING_SLOTS,
+    PING_SLOT_SECONDS,
     resolveSettings,
     DEFAULT_SETTINGS,
   } = await loadFormat()
@@ -105,7 +118,14 @@ async function main() {
   check('null 不给具体日期', formatExpiry(null), null)
   check('0001 年不给具体日期', formatExpiry('0001-01-01T00:00:00Z'), null)
   check('非法字符串不给具体日期', formatExpiry('不是日期'), null)
-  check('普通日期按 MM/DD/YYYY', formatExpiry('2026-09-11T00:00:00Z'), '09/11/2026')
+  // 不带时区后缀，按本地时间解析，在哪个时区跑结果都一样
+  check('普通日期按 YYYY-MM-DD', formatExpiry('2026-09-01T12:00:00'), '2026-09-01')
+
+  console.log('\n系统名短写')
+  check('Debian 去掉 GNU/Linux 与代号', shortOs('Debian GNU/Linux 12 (bookworm)'), 'Debian 12')
+  check('Rocky 只去掉代号', shortOs('Rocky Linux 9.4 (Blue Onyx)'), 'Rocky Linux 9.4')
+  check('本来就短的不变', shortOs('Ubuntu 22.04.5 LTS'), 'Ubuntu 22.04.5 LTS')
+  check('空串不报错', shortOs(''), '')
 
   console.log('\n剩余天数')
   // 「剩 72785 天」对读者没有任何信息量
@@ -127,6 +147,32 @@ async function main() {
   check('1 MiB/s 显示为 1.00M/s', formatSpeed(1024 * 1024), '1.00M/s')
   check('不再除以 8（8 MiB/s 不是 1M/s）', formatSpeed(8 * 1024 * 1024), '8.00M/s')
   check('0 速率显示 0/s', formatSpeed(0), '0/s')
+
+  console.log('\n时长')
+  const units = { day: 'd', hour: 'h', minute: 'm' }
+  check('只留最大的单位', formatDuration(12 * 86400 + 5 * 3600, units), '12 d')
+  check('不足一天退到小时', formatDuration(86399, units), '23 h')
+  check('不足一分钟按一分钟', formatDuration(20, units), '1 m')
+  check('没有时长给破折号', formatDuration(0, units), '—')
+
+  /*
+   * 后台存的是天数，区间边界照抄服务端续费判定（utils/renewal/renewal.go），
+   * 两边对不上时，界面写着「/ 年」而服务端按天续，读者会看到到期日乱跳。
+   */
+  console.log('\n计费周期与金额')
+  const period = (days) => {
+    const found = billingPeriod(days)
+    return found && `${found.count}${found.unit}`
+  }
+  check('30 天是一个月', period(30), '1month')
+  check('月的区间两端', [26, 27, 32, 33].map(period), ['26day', '1month', '1month', '33day'])
+  check('季 / 半年 / 年', [90, 180, 365].map(period), ['1quarter', '1halfYear', '1year'])
+  check('两年 / 三年 / 五年', [730, 1095, 1825].map(period), ['2year', '3year', '5year'])
+  check('一次性没有周期', [period(0), period(-1)], [null, null])
+  check('符号写在金额前', formatMoney(5, '$'), '$5')
+  check('常见代码换成符号', formatMoney(180, 'usd'), '$180')
+  check('换不成符号的代码写在后面', formatMoney(9.9, 'CAD'), '9.9 CAD')
+  check('没填货币按 $', formatMoney(5, ' '), '$5')
 
   console.log('\n流量计费方式')
   const status = { net_total_up: 300, net_total_down: 700 }
@@ -227,22 +273,98 @@ async function main() {
   check('正常节点不进需要注意', list.length, 2)
 
   /*
-   * 新设置项的读取。这三个值由管理员在后台设，经未鉴权接口下发；坏值必须
-   * 回退到默认，而不是让整套界面落进一个不存在的皮肤。
+   * 档位阈值。颜色只由档位决定，这里差一个等号，界面上就是整片错色，而
+   * DOM 检查分不出「该橙没橙」。
    */
-  console.log('\n界面风格设置')
-  check('缺省风格是 apple', DEFAULT_SETTINGS.style, 'apple')
+  console.log('\n档位阈值')
+  check('占用 74.9 / 75 / 90', [74.9, 75, 90].map(usageTone), ['ok', 'warn', 'bad'])
+  check('没有数据不算告警', usageTone(null), 'ok')
+  check('延迟 149 / 150 / 250', [149, 150, 250].map(latencyTone), ['ok', 'warn', 'bad'])
+  check('窗口丢包 0.9 / 1 / 10', [0.9, 1, 10].map(lossTone), ['ok', 'warn', 'bad'])
+  check('单格丢一次不算严重', [0, 0.2, 0.5].map(slotLossTone), ['ok', 'warn', 'bad'])
+
+  /*
+   * 分段条的归槽与还原。服务端把丢失记成 -1，降采样会把它们和正常值一起
+   * 平均，不还原的话丢包越多的线路「延迟」越低。
+   */
+  console.log('\n延迟与丢包分段')
+  const now = 1_800_000_000
+  const at = (slotsAgo) => new Date((now - slotsAgo * PING_SLOT_SECONDS) * 1000).toISOString()
+  const metric = (key, points, tags = { task_id: '7' }) => ({
+    metric_key: key,
+    entity_id: 'n1',
+    tags,
+    points,
+  })
+  const track = (series) => buildPingTracks(series, now)['n1:7']
+
+  const mixed = track([
+    // 四次 100ms 加一次丢失：(400 - 1) / 5
+    metric('ping.latency_ms', [{ time: at(0), value: 79.8, count: 5 }]),
+    metric('ping.loss', [{ time: at(0), value: 0.2, count: 5 }]),
+  ])
+  check('槽数固定', mixed.slots.length, PING_SLOTS)
+  check('最后一格是当前时段', mixed.slots.at(-1).latency !== null, true)
+  check('还原出成功探测的均值', Math.round(mixed.slots.at(-1).latency * 1000) / 1000, 100)
+  check('没有采样的格子是空的', [mixed.slots[0].latency, mixed.slots[0].loss], [null, null])
+  check('窗口丢包率', Math.round(mixed.lossPercent), 20)
+
+  const dead = track([
+    metric('ping.latency_ms', [{ time: at(1), value: -1, count: 5 }]),
+    metric('ping.loss', [{ time: at(1), value: 1, count: 5 }]),
+  ])
+  check('全丢的格子没有延迟', [dead.slots.at(-2).latency, dead.slots.at(-2).loss], [null, 1])
+  check('全丢的窗口是 100%', dead.lossPercent, 100)
+  check(
+    '没有丢包序列时靠负值认丢失',
+    track([metric('ping.latency_ms', [{ time: at(0), value: -1 }])]).lossPercent,
+    100,
+  )
+  check(
+    '窗口之外的点不计入',
+    buildPingTracks([metric('ping.loss', [{ time: at(PING_SLOTS), value: 1 }])], now),
+    {},
+  )
+  check(
+    '标签挂在点上也认得',
+    Object.keys(
+      buildPingTracks(
+        [metric('ping.loss', [{ time: at(0), value: 0, tags: { task_id: '9' } }], undefined)],
+        now,
+      ),
+    ),
+    ['n1:9'],
+  )
+  check('没有任务标签的序列丢弃', buildPingTracks([metric('ping.loss', [{ time: at(0), value: 0 }], {})], now), {})
+
+  /*
+   * 设置项由管理员在后台设，经未鉴权接口下发；坏值必须回退到默认。
+   * 图片地址会拼进 CSS 的 url()，放行范围就是这里列的这些。
+   */
+  console.log('\n主题设置')
+  const background = (raw) => {
+    const { background: name, backgroundImage } = resolveSettings(raw)
+    return [name, backgroundImage]
+  }
+  const image = 'https://example.com/bg.jpg'
+  check('缺省背景是银白光线', DEFAULT_SETTINGS.background, 'silver')
+  check('读得出无背景', background({ background: 'none' }), ['none', ''])
+  check('大小写与空白容错', background({ background: ' None ' }), ['none', ''])
+  check('未知背景回退默认', background({ background: 'ribbon' }), ['silver', ''])
+  check('非字符串背景回退默认', background({ background: 3 }), ['silver', ''])
+  check('自定义图片', background({ background: 'custom', backgroundImage: ` ${image} ` }), ['custom', image])
+  check('站内绝对路径可用', background({ background: 'custom', backgroundImage: '/bg.jpg' }), ['custom', '/bg.jpg'])
+  check('选了自定义却没填地址', background({ background: 'custom', backgroundImage: '' }), ['silver', ''])
+  for (const bad of ['bg.jpg', '//evil.example/bg.jpg', 'javascript:alert(1)', 'data:image/png;base64,AA']) {
+    check(`不放行 ${bad}`, background({ background: 'custom', backgroundImage: bad }), ['silver', ''])
+  }
+  check('没选自定义时忽略图片地址', background({ background: 'none', backgroundImage: image }), ['none', ''])
   check('缺省明暗是跟随系统', DEFAULT_SETTINGS.defaultAppearance, 'system')
-  check('缺省显示需要注意', DEFAULT_SETTINGS.showAttention, true)
-  check('读得出 vercel', resolveSettings({ style: 'vercel' }).style, 'vercel')
-  check('读得出 classic', resolveSettings({ style: 'classic' }).style, 'classic')
-  check('大小写与空白容错', resolveSettings({ style: '  Vercel ' }).style, 'vercel')
-  check('未知风格回退 apple', resolveSettings({ style: 'grafana' }).style, 'apple')
-  check('非字符串风格回退 apple', resolveSettings({ style: 3 }).style, 'apple')
   check('读得出 dark', resolveSettings({ defaultAppearance: 'dark' }).defaultAppearance, 'dark')
   check('未知明暗回退 system', resolveSettings({ defaultAppearance: 'sepia' }).defaultAppearance, 'system')
-  check('开关可能被存成字符串', resolveSettings({ showAttention: 'false' }).showAttention, false)
-  check('低版本服务端没有设置时全用默认', resolveSettings(undefined).style, 'apple')
+  check('缺省不显示需要注意', DEFAULT_SETTINGS.showAttention, false)
+  check('开关可能被存成字符串', resolveSettings({ showAttention: 'true' }).showAttention, true)
+  check('低版本服务端没有设置时全用默认', resolveSettings(undefined), DEFAULT_SETTINGS)
 
   console.log(`\n${checks - failures}/${checks} 项通过`)
 }

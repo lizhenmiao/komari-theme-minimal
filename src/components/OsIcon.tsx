@@ -2,7 +2,7 @@
  * 根据 `os` 字符串判断发行版并给出对应图标。
  *
  * path 取自 Simple Icons（CC0），内联进代码而不是运行时去拉，所以主题不会
- * 向任何第三方 CDN 发请求。认不出来的系统回落到一个通用终端图形，而不是
+ * 向任何第三方 CDN 发请求。一律用文字色填充，彩色只留给状态。认不出来的系统回落到一个通用终端图形，而不是
  * 什么都不画。
  */
 
@@ -23,17 +23,6 @@ const PATHS: Record<OsKey, string> = {
   arch: 'M11.39.605C10.376 3.092 9.764 4.72 8.635 7.132c.693.734 1.543 1.589 2.923 2.554-1.484-.61-2.496-1.224-3.252-1.86C6.86 10.842 4.596 15.138 0 23.395c3.612-2.085 6.412-3.37 9.021-3.862a6.61 6.61 0 01-.171-1.547l.003-.115c.058-2.315 1.261-4.095 2.687-3.973 1.426.12 2.534 2.096 2.478 4.409a6.52 6.52 0 01-.146 1.243c2.58.505 5.352 1.787 8.914 3.844-.702-1.293-1.33-2.459-1.929-3.57-.943-.73-1.926-1.682-3.933-2.713 1.38.359 2.367.772 3.137 1.234-6.09-11.334-6.582-12.84-8.67-17.74zM22.898 21.36v-.623h-.234v-.084h.562v.084h-.234v.623h.331v-.707h.142l.167.5.034.107a2.26 2.26 0 01.038-.114l.17-.493H24v.707h-.091v-.593l-.206.593h-.084l-.205-.602v.602h-.091',
 }
 
-/** 官方品牌色；图标都是单色填充。 */
-const COLORS: Record<OsKey, string> = {
-  ubuntu: '#E95420',
-  debian: '#A81D33',
-  alpine: '#0D597F',
-  rocky: '#10B981',
-  centos: '#262577',
-  fedora: '#51A2DA',
-  arch: '#1793D1',
-}
-
 /**
  * 顺序有讲究：先判断更具体的名字，否则 "Rocky Linux" 会被泛化的 Linux 规则
  * 抢先匹配。
@@ -52,14 +41,14 @@ export function detectOs(os: string): OsKey | null {
   return null
 }
 
-export default function OsIcon({ os, className = 'size-[15px] shrink-0' }: OsIconProps) {
+export default function OsIcon({ os, className = 'size-3.5 shrink-0' }: OsIconProps) {
   const key = detectOs(os)
 
   if (!key) {
     return (
       <svg
         viewBox="0 0 24 24"
-        className={`${className} text-km-faint`}
+        className={className}
         fill="none"
         stroke="currentColor"
         strokeWidth="1.8"
@@ -73,7 +62,7 @@ export default function OsIcon({ os, className = 'size-[15px] shrink-0' }: OsIco
   }
 
   return (
-    <svg viewBox="0 0 24 24" className={className} fill={COLORS[key]} role="img" aria-label={key}>
+    <svg viewBox="0 0 24 24" className={className} fill="currentColor" role="img" aria-label={key}>
       <path d={PATHS[key]} />
     </svg>
   )

@@ -4,6 +4,7 @@
  * 需要的是按节点粒度的订阅：30 个节点每 2 秒刷新时，不能让整个网格重渲染。
  */
 
+import type { PingTrack } from './pingHistory'
 import type { Client, NodeStatus, PingTask, PublicInfo, Viewer } from './types'
 
 export interface StoreState {
@@ -22,6 +23,13 @@ export interface StoreState {
   pingTasks: PingTask[]
   /** 每个 `${uuid}:${taskId}` 的最新延迟。负值表示丢包。 */
   pingLatest: Record<string, number>
+  /**
+   * 每个 `${uuid}:${taskId}` 最近两小时的分段历史。
+   *
+   * null 表示服务端没有指标接口，这份数据永远不会有，界面据此不画分段条。
+   * 空对象是「还没到」或「探测刚配上」，照常留出位置。
+   */
+  pingTracks: Record<string, PingTrack> | null
   /** 当前访客。null 表示还没问到，与「未登录」不是一回事。 */
   viewer: Viewer | null
   connected: boolean
@@ -40,6 +48,7 @@ const initialState: StoreState = {
   cpuTrend: {},
   pingTasks: [],
   pingLatest: {},
+  pingTracks: {},
   viewer: null,
   connected: false,
   error: null,

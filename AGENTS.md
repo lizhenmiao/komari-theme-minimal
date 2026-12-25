@@ -20,18 +20,26 @@
 - `src/lib/` — 纯逻辑，不许 import React（`scripts/format-check.mjs` 直接在 Node 里测它）
 - `src/hooks/` — 数据与浏览器状态的桥
 - `src/components/` — 展示组件
-- `src/pages/` — 首页与详情页：取数据、组装页面模型、按风格分派
-- `src/skins/` — 三套界面风格（`classic` / `vercel` / `apple`），只排版不取数据；
-  字段换算集中在 `shared/nodeFacts.ts`，令牌覆盖在 `skins.css`
+- `src/pages/` — 首页与详情页：取数据、交给组件排版
+- `src/assets/` — 内置背景图与字体
+- `src/index.css` — 颜色令牌与 `km-*` 样式，全部在这一个文件
 - `scripts/` — 六层检查、假服务端、打包、图标抓取
-- `docs/` — 实施方案（`MULTI_STYLE_PLAN.md`）与接口契约
+- `docs/` — 实施方案与接口契约（`IMPLEMENTATION_PLAN.md`）
+- `design/` — 界面样张，不参与构建
+
+卡片、表格、详情页显示的数字都从 `src/lib/nodeFacts.ts` 取，档位阈值都从 `src/lib/tone.ts` 取，
+不要在组件里另算一份。背景与明暗的首屏缓存在 `index.html` 和 `src/hooks/useBackground.ts` 各有
+一半，键名和地址规则必须一起改。
+
+悬停说明写在 `data-tip` 上，由 `src/components/TipLayer.tsx` 统一显示。会随读数变化的内容不要用
+`title`：内容一变浏览器就把提示收起再弹出，看起来一直在闪。
 
 ## 改完必须过的检查
 
 ```bash
 npm run build     # tsc + vite：类型与打包
-npm test          # format-check + smoke + render ×3（逐风格）+ dev-check
-npm run browser    # 真实 Chrome / Edge 跑三套风格
+npm test          # format-check + smoke + render ×3（正常与两种降级）+ dev-check
+npm run browser   # 真实 Chrome / Edge 跑一遍，含三种背景
 npm run package   # 构建 + 契约校验 + 打包 + 归档校验
 ```
 

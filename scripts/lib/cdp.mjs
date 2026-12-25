@@ -164,6 +164,8 @@ export async function launch(browserPath, port) {
     const entry = pending.get(frame.id)
     if (!entry) return
     pending.delete(frame.id)
+    // 不清掉的话，脚本干完活还要等最后一条命令的超时走完才能退出
+    clearTimeout(entry.timer)
     if (frame.error) entry.reject(new Error(frame.error.message))
     else entry.resolve(frame.result)
   }
@@ -171,13 +173,13 @@ export async function launch(browserPath, port) {
   const send = (method, params = {}, sessionId) =>
     new Promise((resolve, reject) => {
       const id = nextId++
-      pending.set(id, { resolve, reject })
+      const timer = setTimeout(() => {
+        if (pending.delete(id)) reject(new Error(`${method} 超时`))
+      }, 30_000)
+      pending.set(id, { resolve, reject, timer })
       const payload = { id, method, params }
       if (sessionId) payload.sessionId = sessionId
       socket.send(JSON.stringify(payload))
-      setTimeout(() => {
-        if (pending.delete(id)) reject(new Error(`${method} 超时`))
-      }, 30_000)
     })
 
   // 建一个 target 并 attach，后续命令都带 sessionId
@@ -203,6 +205,20 @@ export async function launch(browserPath, port) {
       )
     },
 
+    /** 把鼠标移到视口里的某一点。走真实输入通道，页面收到的是可信的指针事件。 */
+    async moveMouse(x, y) {
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId)
+    },
+
+    /** 模拟系统的深浅色偏好，`dark` 或 `light`。无头浏览器默认跟随宿主机，结果不固定。 */
+    async setColorScheme(value) {
+      await send(
+        'Emulation.setEmulatedMedia',
+        { features: [{ name: 'prefers-color-scheme', value }] },
+        sessionId,
+      )
+    },
+
     /** 导航后轮询 DOM，直到 predicate 为真或超时。 */
     async load(url, { waitFor, timeoutMs = 25_000 } = {}) {
       await send('Page.enable', {}, sessionId)
@@ -223,13 +239,15 @@ export async function launch(browserPath, port) {
       }
     },
 
-    /** 在页面里求值，用来读取 DOM 之外的运行时状态。 */
+    /** 在页面里求值，用来读取 DOM 之外的运行时状态。表达式抛错时跟着抛出来。 */
     async evaluate(expression) {
       const result = await send(
         'Runtime.evaluate',
         { expression, returnByValue: true, awaitPromise: true },
         sessionId,
       )
+      const failure = result?.exceptionDetails
+      if (failure) throw new Error(failure.exception?.description ?? failure.text)
       return result?.result?.value
     },
 
@@ -249,7 +267,10 @@ export async function launch(browserPath, port) {
         // 已经断了
       }
       child.kill()
-      await rm(profile, { recursive: true, force: true }).catch(() => {})
+      // Windows 上进程退出后文件句柄还会占用一小会儿，立刻删会失败，目录就留在临时文件夹里
+      await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(
+        () => {},
+      )
     },
   }
 }

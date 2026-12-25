@@ -4,7 +4,9 @@
  *   node scripts/mock-server.mjs [端口]        默认 4928，传 0 由系统分配
  *   node scripts/mock-server.mjs --no-rpc2     强制走 REST + /api/clients
  *   node scripts/mock-server.mjs --no-metrics  强制走 getRecords 历史路径
- *   node scripts/mock-server.mjs --style=vercel  指定界面风格（classic/vercel/apple）
+ *   node scripts/mock-server.mjs --background=none  指定背景（silver/none/custom）
+ *   node scripts/mock-server.mjs --background-image=<地址>  自定义背景图，隐含 custom
+ *   node scripts/mock-server.mjs --attention     打开「需要注意」板块
  *   node scripts/mock-server.mjs --freeze        冻结时钟，数值不再随时间变化
  *
  * 提供构建产物 dist/，以及足够跑通每条数据路径的接口：
@@ -30,18 +32,15 @@ const noMetrics = args.includes('--no-metrics')
 /** 切成未登录访客，用来验证后台入口被隐藏。 */
 const guestMode = args.includes('--guest')
 /*
- * 界面风格。检查脚本要对三套皮肤各跑一遍同一批断言，所以风格必须能从命令行
- * 指定 —— 不传就用 manifest 的默认值，和真实服务端补默认值的行为一致。
+ * 背景。不传就用 manifest 的默认值，和真实服务端补默认值的行为一致。
+ * 取值刻意不校验：检查脚本要拿坏值验证主题会退回默认背景。
  */
-const SKINS = ['classic', 'vercel', 'apple']
-const styleArg = args.find((a) => a.startsWith('--style='))?.slice('--style='.length)
-if (styleArg !== undefined && !SKINS.includes(styleArg)) {
-  console.error(`--style 只能是 ${SKINS.join(' / ')}，收到 ${JSON.stringify(styleArg)}`)
-  process.exit(1)
-}
-const style = styleArg ?? 'apple'
-/** 关掉「需要注意」板块，验证 showAttention=false 的分支。 */
-const noAttention = args.includes('--no-attention')
+const argValue = (name) =>
+  args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
+const backgroundImage = argValue('background-image') ?? ''
+const background = argValue('background') ?? (backgroundImage ? 'custom' : 'silver')
+/** 打开「需要注意」板块。它默认关闭，这条分支要靠参数才跑得到。 */
+const attention = args.includes('--attention')
 /*
  * 冻结时钟。
  *
@@ -69,6 +68,9 @@ const GB = 1024 ** 3
 const MB = 1024 ** 2
 const TB = 1024 ** 4
 
+/** 到期日按「距今几天」给，写死日期的话过一阵子就全成了已过期。 */
+const inDays = (days) => new Date(now() + days * 86_400_000).toISOString()
+
 /* ------------------------------------------------------------------ */
 /* 假数据                                                              */
 /* ------------------------------------------------------------------ */
@@ -87,62 +89,64 @@ const TB = 1024 ** 4
 const NODES = [
   mkNode({
     uuid: 'a1', name: 'Alpha 香港', region: '🇭🇰', tags: '生产;边缘', group: 'FreeCloud',
-    os: 'Debian 12', arch: 'x86_64', virt: 'KVM', cpu: 'AMD EPYC 7B13',
+    // 真实探针报的是完整名称，这是常见系统里最长的一种，用来验证卡片和表格放得下。
+    os: 'Debian GNU/Linux 12 (bookworm)', arch: 'x86_64', virt: 'KVM', cpu: 'AMD EPYC 7B13',
     cores: 4, mem: 7.76 * GB, swap: 2 * GB, disk: 79.2 * GB,
-    limit: 10 * TB, limitType: 'sum', price: 5, expired: '2026-11-03T00:00:00+08:00',
-    weight: 3,
+    limit: 10 * TB, limitType: 'sum', price: 5, expired: inDays(57),
+    weight: 3, latency: 38,
   }),
   mkNode({
     uuid: 'b2', name: 'Bravo 东京', region: 'JP', tags: '生产', group: 'FreeCloud',
     os: 'Ubuntu 24.04', arch: 'x86_64', virt: 'KVM',
     cpu: 'Intel Xeon Platinum 8375C', cores: 8, mem: 15.6 * GB, swap: 2 * GB,
-    disk: 158 * GB, limit: 0, limitType: 'sum', price: 24, expired: null,
-    weight: 0,
+    disk: 158 * GB, limit: 0, limitType: 'sum', price: 240, cycle: 365, expired: null,
+    weight: 0, latency: 62,
   }),
   mkNode({
     uuid: 'c3', name: 'Charlie 洛杉矶', region: '🇺🇸', tags: '备份;冷存', group: 'Oracle',
     os: 'Rocky Linux 9', arch: 'x86_64', virt: 'LXC', cpu: 'AMD Ryzen 9 5950X',
     cores: 2, mem: 3.84 * GB, swap: 0, disk: 39.2 * GB,
-    limit: 2 * TB, limitType: 'max', price: -1, expired: '2026-09-12T00:00:00+08:00',
-    weight: 5, offline: true,
+    limit: 2 * TB, limitType: 'max', price: -1, expired: inDays(120),
+    weight: 5, latency: 160, offline: true,
   }),
   mkNode({
     uuid: 'd4', name: 'Delta 法兰克福', region: 'DE', tags: '边缘', group: 'Oracle',
     os: 'Alpine 3.20', arch: 'aarch64', virt: 'Docker', cpu: 'Ampere Altra',
     cores: 2, mem: 1.94 * GB, swap: 512 * MB, disk: 39.2 * GB,
     limit: 2 * TB, limitType: 'sum', price: 3.5, currency: 'EUR',
-    expired: '2026-09-04T00:00:00+08:00', weight: 1,
+    // 七天内到期：用来测临近到期的提醒。
+    expired: inDays(5), weight: 1, latency: 186, lossEvery: 13,
   }),
   mkNode({
     uuid: 'e5', name: 'Echo 新加坡', region: '🇸🇬', tags: '', group: 'Oracle',
     os: 'Debian 13', arch: 'x86_64', virt: 'KVM', cpu: 'Intel Xeon E5-2680 v4',
     cores: 1, mem: 492 * MB, swap: 0, disk: 19.6 * GB,
     limit: 1 * TB, limitType: 'down', price: 0, expired: '2030-08-19T00:00:00+08:00',
-    weight: 6,
+    weight: 6, latency: 74,
   }),
   mkNode({
     uuid: 'f6', name: 'Golf 圣何塞', region: 'US', tags: '测试', group: '华为云',
     os: 'CentOS 7', arch: 'x86_64', virt: 'OpenVZ', cpu: 'Intel Xeon E3-1230 v3',
     cores: 1, mem: 256 * MB, swap: 256 * MB, disk: 9.8 * GB,
     limit: 100 * GB, limitType: 'sum', price: 2,
-    // 已经过期：用来测过期药丸。
-    expired: '2026-07-18T00:00:00+08:00', weight: 2,
+    // 已经过期、硬盘将满、配额超额：几种问题徽章都要有样本。
+    expired: inDays(-3), weight: 2, latency: 268, lossEvery: 4, diskPercent: 93,
   }),
   mkNode({
     // region 是运营者自填的文字，映射不出国家代码，必须退回文本显示。
     // 单节点分组：真实实例上有三个这样的组，芯片计数要显示 1
     uuid: 'g7', name: 'Foxtrot 首尔', region: '内网', tags: '生产;高配', group: 'DGN',
-    os: 'Ubuntu 22.04', arch: 'x86_64', virt: 'none',
+    os: 'Ubuntu 22.04.5 LTS', arch: 'x86_64', virt: 'none',
     cpu: 'AMD Ryzen 9 7950X3D', cores: 32, mem: 128 * GB, swap: 8 * GB,
     disk: 2 * TB, limit: 200 * TB, limitType: 'sum', price: 180,
-    expired: '2026-09-01T00:00:00+08:00', weight: 4, gpu: 'NVIDIA RTX 4090',
+    cycle: 90, expired: inDays(200), weight: 4, latency: 45, gpu: 'NVIDIA RTX 4090',
   }),
   mkNode({
     /*
      * 后台选「长期」时写入的哨兵日期。真实实例上实测是 2225-12-11，
      * 服务端按「超过当前时间 100 年」判定（utils/renewal/renewal.go:48-52），
      * 所以这里用同一个值。少了这个节点，长期分支就完全没有检查覆盖，
-     * 页面会把它显示成 12/11/2225 和「剩 72785 天」而没人发现。
+     * 页面会把它显示成 2225-12-11 和「剩 72785 天」而没人发现。
      */
     /*
      * 名称和 tag 都刻意不含「长期」二字：否则页面上出现这个词有两个可能来源，
@@ -182,7 +186,7 @@ function mkNode(o) {
     weight: o.weight,
     price: o.price,
     currency: o.currency ?? 'USD',
-    billing_cycle: 30,
+    billing_cycle: o.cycle ?? 30,
     auto_renewal: true,
     expired_at: o.expired,
     traffic_limit: Math.round(o.limit),
@@ -191,6 +195,11 @@ function mkNode(o) {
     created_at: '2026-01-01T00:00:00Z',
     updated_at: new Date().toISOString(),
     _offline: Boolean(o.offline),
+    /** 基准延迟，毫秒。 */
+    _latency: o.latency ?? 50,
+    /** 每隔几次探测丢一次。不给就从不丢。 */
+    _lossEvery: o.lossEvery ?? 0,
+    _diskPercent: o.diskPercent,
   }
 }
 
@@ -210,9 +219,10 @@ const PING_TASKS = [
 ]
 
 const THEME_SETTINGS = {
-  style,
+  background,
+  backgroundImage,
   defaultAppearance: 'system',
-  showAttention: !noAttention,
+  showAttention: attention,
   defaultView: 'grid',
   refreshInterval: 2,
   showDisk: true,
@@ -248,7 +258,7 @@ function statusFor(node, at = now()) {
   const offline = node._offline
   const cpu = offline ? 0 : Math.min(wobble(node.uuid, 1, 42, 34, t), 100)
   const ramPct = offline ? 0 : Math.min(wobble(node.uuid, 2, 58, 30, t), 99)
-  const diskPct = Math.min(wobble(node.uuid, 3, 46, 22, t), 99)
+  const diskPct = node._diskPercent ?? Math.min(wobble(node.uuid, 3, 46, 22, t), 99)
   const swapPct = node.swap_total > 0 && !offline ? Math.min(wobble(node.uuid, 4, 18, 14, t), 99) : 0
   // 累计计数器只能单调递增。
   const elapsed = Math.max(0, at / 1000 - 1_760_000_000)
@@ -287,7 +297,7 @@ function statusFor(node, at = now()) {
     process: offline ? 0 : Math.round(wobble(node.uuid, 12, 180, 90, t)),
     connections: offline ? 0 : Math.round(wobble(node.uuid, 13, 620, 400, t)),
     connections_udp: offline ? 0 : Math.round(wobble(node.uuid, 14, 40, 30, t)),
-    uptime: offline ? 0 : Math.round(3600 * 24 * 12 + node.weight * 3600),
+    uptime: offline ? 0 : Math.round(86400 * (12 + node.weight * 17) + node.weight * 3600),
     message: '',
   }
 }
@@ -358,7 +368,7 @@ const METRIC_VALUE = {
  * 不是扁平的记录数组。假服务端一旦在这里编一个更方便的形状，客户端就会照着
  * 它写，然后在真实实例上一条曲线都画不出来。
  */
-function metricSeries(uuids, metricKeys, hours, maxPoints) {
+function metricSeries(uuids, metricKeys, hours, maxPoints, tags = {}) {
   const points = Math.min(maxPoints, Math.max(30, Math.round(hours * 30)))
   const stepMs = (hours * 3600 * 1000) / points
   const end = now()
@@ -391,12 +401,15 @@ function metricSeries(uuids, metricKeys, hours, maxPoints) {
        */
       if (key === 'ping.latency_ms' || key === 'ping.loss') {
         for (const task of PING_TASKS) {
-          const raw = pingPoints(uuid, task.id, hours, maxPoints)
+          // `tags` 是等值过滤，标签值是字符串。
+          if (tags.task_id !== undefined && tags.task_id !== String(task.id)) continue
+          if (!task.clients.includes(uuid)) continue
+          const raw = pingPoints(uuid, task.id, hours)
           const list =
             key === 'ping.loss'
               ? raw.map((p) => ({ ...p, value: p.value < 0 ? 1 : 0 }))
               : raw
-          push(key, uuid, list)
+          push(key, uuid, downsample(list, hours, maxPoints))
         }
         continue
       }
@@ -462,26 +475,56 @@ function statusHistory(uuid, hours, maxPoints) {
 }
 
 /**
- * ping 采样。大约每 17 个点造一次丢失 —— 图表的断口渲染要靠这个才能测。
+ * 按时间桶取平均，桶起点对齐到整数倍的桶宽，和真实服务端一致。
+ *
+ * 丢失的探测以 -1 参与平均，所以混了丢失的桶，平均值会比真实延迟低。这正是
+ * 主题要还原的情形，假服务端不能替它把 -1 剔掉。
+ */
+function downsample(points, hours, maxPoints) {
+  if (points.length <= maxPoints) return points
+  const widthMs = (hours * 3600 * 1000) / maxPoints
+  const buckets = new Map()
+  for (const point of points) {
+    const start = Math.floor(Date.parse(point.time) / widthMs) * widthMs
+    const bucket = buckets.get(start) ?? { sum: 0, count: 0, tags: point.tags }
+    bucket.sum += point.value
+    bucket.count += 1
+    buckets.set(start, bucket)
+  }
+  return [...buckets].map(([start, { sum, count, tags }]) => ({
+    time: new Date(start).toISOString(),
+    value: sum / count,
+    count,
+    tags,
+  }))
+}
+
+/**
+ * ping 采样。带 `lossEvery` 的节点按固定节奏造丢失 —— 图表断口与丢包条都靠它
+ * 才测得到。丢失落在哪一次由时刻决定，刷新页面时不会乱跳。
  *
  * 返回带 `task_id` 标签的点，形状和 queryMetrics 的序列点一致：服务端把
  * 延迟存成 `ping.latency_ms`，多个探测任务靠标签区分，而且**标签值是字符串**
  * （见 web/rpc/jsonrpc/public.metric.go 的 `point.Tags["task_id"]`）。
  */
-function pingPoints(uuid, taskId, hours, maxPoints) {
+function pingPoints(uuid, taskId, hours) {
   const node = NODES.find((n) => n.uuid === uuid)
   if (!node) return []
-  const points = Math.min(maxPoints, Math.max(20, Math.round(hours * 20)))
-  const stepMs = (hours * 3600 * 1000) / points
-  const end = now()
+  // 探测一分钟一次；长区间放宽到三分钟一次，免得一次造出几万个点。
+  const stepMs = hours <= 2 ? 60_000 : 180_000
+  const points = Math.round((hours * 3600 * 1000) / stepMs)
+  const end = Math.floor(now() / stepMs) * stepMs
+  const base = node._latency + (taskId - 1) * 9
   const out = []
   for (let i = points; i >= 0; i -= 1) {
     const at = end - i * stepMs
-    const lost = node._offline || (i + taskId) % 17 === 0
+    const lost =
+      (node._offline && at > now() - OFFLINE_FOR_MS) ||
+      (node._lossEvery > 0 && (at / stepMs + taskId) % node._lossEvery === 0)
     out.push({
       time: new Date(at).toISOString(),
       // -1 标记探测丢失，不是负延迟。
-      value: lost ? -1 : Math.round(wobble(uuid, 20 + taskId, 40 + taskId * 12, 14, at / 1000)),
+      value: lost ? -1 : Math.round(wobble(uuid, 20 + taskId, base, base * 0.12, at / 1000)),
       count: 1,
       tags: { task_id: String(taskId) },
     })
@@ -490,14 +533,15 @@ function pingPoints(uuid, taskId, hours, maxPoints) {
 }
 
 /** getPingMetricStats 的聚合统计。不是时间序列。 */
-function pingStats(uuids, taskIds, hours, maxPoints) {
+function pingStats(uuids, taskIds, hours) {
   const stats = []
   for (const uuid of uuids) {
     const node = NODES.find((n) => n.uuid === uuid)
     if (!node) continue
     for (const taskId of taskIds) {
       const task = PING_TASKS.find((t) => t.id === taskId)
-      const points = pingPoints(uuid, taskId, hours, maxPoints)
+      if (task && !task.clients.includes(uuid)) continue
+      const points = pingPoints(uuid, taskId, hours)
       const good = points.filter((p) => p.value >= 0).map((p) => p.value)
       const sorted = [...good].sort((a, b) => a - b)
       const quantile = (q) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : undefined)
@@ -511,7 +555,8 @@ function pingStats(uuids, taskIds, hours, maxPoints) {
         interval: task?.interval ?? 60,
         total: points.length,
         valid: good.length,
-        loss: points.length ? (points.length - good.length) / points.length : 0,
+        // 百分数，0-100。注意和指标 ping.loss 的 0/1 不是一个量纲。
+        loss: points.length ? ((points.length - good.length) / points.length) * 100 : 0,
         min: sorted[0],
         max: sorted[sorted.length - 1],
         avg,
@@ -525,7 +570,7 @@ function pingStats(uuids, taskIds, hours, maxPoints) {
   return {
     start: new Date(now() - hours * 3600 * 1000).toISOString(),
     end: new Date().toISOString(),
-    interval_seconds: (hours * 3600) / Math.max(1, Math.min(maxPoints, 20)),
+    interval_seconds: hours <= 2 ? 60 : 180,
     stats,
     count: stats.length,
   }
@@ -547,8 +592,10 @@ const RPC_METHODS = [
 ]
 
 function publicNodes() {
-  // 内部的 `_offline` 标记不能离开服务端。
-  return NODES.map(({ _offline, ...rest }) => rest)
+  // 下划线开头的是假服务端自己用的参数，不能出现在接口里。
+  return NODES.map((node) =>
+    Object.fromEntries(Object.entries(node).filter(([key]) => !key.startsWith('_'))),
+  )
 }
 
 function handleRpc(method, params = {}) {
@@ -616,7 +663,7 @@ function handleRpc(method, params = {}) {
       const keys = requested.length > 0 ? requested : METRIC_DEFS.map((d) => d.name)
       const hours = Number(params.hours ?? 4)
       const max = Number(params.max_points ?? 500)
-      return metricSeries(ids.map(String), keys, hours, max)
+      return metricSeries(ids.map(String), keys, hours, max, params.tags ?? {})
     }
     case 'public:getMe':
       return viewer()
@@ -634,9 +681,7 @@ function handleRpc(method, params = {}) {
       const tasks = Array.isArray(params.task_ids) && params.task_ids.length
         ? params.task_ids
         : PING_TASKS.map((t) => t.id)
-      const hours = Number(params.hours ?? 4)
-      const max = Number(params.max_points ?? 500)
-      return pingStats(ids.map(String), tasks.map(Number), hours, max)
+      return pingStats(ids.map(String), tasks.map(Number), Number(params.hours ?? 4))
     }
     default: {
       const error = new Error(`unknown method ${method}`)

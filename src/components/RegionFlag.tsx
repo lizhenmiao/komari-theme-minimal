@@ -61,10 +61,7 @@ export default function RegionFlag({ region, className = '' }: RegionFlagProps) 
 
   if (!code || failed) {
     return (
-      <span
-        className={`km-ui-flag shrink-0 text-[12px] leading-none text-km-dim ${className}`}
-        title={trimmed}
-      >
+      <span className={`km-ui-flag shrink-0 text-[12px] leading-none text-km-dim ${className}`}>
         {trimmed}
       </span>
     )
@@ -76,7 +73,7 @@ export default function RegionFlag({ region, className = '' }: RegionFlagProps) 
       // BASE_URL 在开发态是 `/`，产物里是 /themes/{short}/dist/，两边都对。
       src={`${import.meta.env.BASE_URL}flags/${code}.svg`}
       alt={label}
-      title={label}
+      data-tip={label}
       width={20}
       height={15}
       loading="lazy"

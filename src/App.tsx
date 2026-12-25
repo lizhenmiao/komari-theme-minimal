@@ -1,5 +1,5 @@
 /**
- * 应用外壳：背景层、路由、页脚、传输层生命周期。
+ * 应用外壳：背景层、路由、页脚、悬停提示、传输层生命周期。
  *
  * 只有两条路由。`/admin` 和 `/terminal` 在这里永不匹配 —— 那两个属于 Komari
  * 内置 UI，主题不能遮挡 —— 未知路径统一重定向回首页，而不是自己渲染 404。
@@ -9,7 +9,8 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 
 import Footer from './components/Footer'
-import { useSkin } from './hooks/useSkin'
+import TipLayer from './components/TipLayer'
+import { useBackground } from './hooks/useBackground'
 import { useThemeSettings } from './hooks/useThemeSettings'
 import { configureTransport, startTransport, stopTransport } from './lib/transport'
 import { getState, subscribe } from './lib/store'
@@ -26,13 +27,9 @@ function TransportConfigurator() {
   return null
 }
 
-/**
- * 把运营者选的风格写到 `<html data-style>` 并缓存，供下次首屏在首帧前使用。
- * 放在路由之外：风格是全站的，详情页和首页共用同一次同步。
- */
-function SkinSync() {
-  const settings = useThemeSettings()
-  useSkin(settings.style, settings.defaultAppearance)
+/** 背景是全站的，放在路由之外，首页和详情页共用同一次同步。 */
+function BackgroundSync() {
+  useBackground()
   return null
 }
 
@@ -73,13 +70,10 @@ export default function App() {
      */
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       {/* 纯装饰层：固定定位且不接收事件，绝不会吃掉点击。 */}
-      <div className="km-bg" aria-hidden="true">
-        <i className="km-blob km-blob-a" />
-        <i className="km-blob km-blob-b" />
-      </div>
+      <div className="km-scene" aria-hidden="true" />
 
       <TransportConfigurator />
-      <SkinSync />
+      <BackgroundSync />
       <DocumentTitle />
 
       <div className="km-layout flex min-h-dvh flex-col">
@@ -92,6 +86,7 @@ export default function App() {
         </div>
         <ThemedFooter />
       </div>
+      <TipLayer />
     </BrowserRouter>
   )
 }

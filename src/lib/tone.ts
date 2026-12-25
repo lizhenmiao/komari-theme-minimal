@@ -1,37 +1,48 @@
 /**
- * 指标配色与告警阈值的单一来源。
+ * 状态档位与阈值的单一来源。
  *
- * 卡片的仪表条和表格的紧凑单元格用的是同一套规则，各写一份必然漂移 ——
- * 改了一处忘了另一处，界面上就会出现同一个百分比在两个视图里颜色不同。
- */
-
-export type MetricTone = 'cpu' | 'mem' | 'disk' | 'swap' | 'quota'
-
-/**
- * 示警阈值，全主题唯一来源。
- *
- * 三套皮肤和 `lib/attention.ts` 都从这里取：阈值各写一份必然漂移，到时候
+ * 卡片、表格、详情页、「需要注意」都从这里取：阈值各写一份必然漂移，到时候
  * 同一个百分比在卡片上是橙色、在「需要注意」里却没被点名。
+ *
+ * 界面上的彩色只有这三档，组件把档位写进 `data-tone`，颜色由 index.css 决定。
  */
+
+export type Tone = 'ok' | 'warn' | 'bad'
+
+/** 占用类指标（CPU / 内存 / 硬盘 / Swap / 流量配额）的分界，单位百分比。 */
 export const WARN_AT = 75
 export const BAD_AT = 90
 
-/**
- * 条形颜色只跟指标走，不受阈值影响。
- *
- * 四条仪表条颜色各异（青/品红/琥珀/橄榄），高负载时若全部变红就丢掉了
- * 「哪条是哪个指标」的辨识度。示警交给数值文字，见 valueToneClass。
- */
-export function fillToneClass(tone: MetricTone): string {
-  return `km-fill-${tone}`
+/** 延迟的分界，单位毫秒。跨洋线路常态就在 150 上下，再低会满屏警告色。 */
+export const LATENCY_WARN_AT = 150
+export const LATENCY_BAD_AT = 250
+
+/** 整个窗口丢包率的分界，单位百分比。 */
+export const LOSS_WARN_AT = 1
+export const LOSS_BAD_AT = 10
+
+/** 单个时间槽里丢了一半以上就算严重。一格只有几次探测，照搬窗口阈值会一丢就红。 */
+export const SLOT_LOSS_BAD_AT = 0.5
+
+function toneAt(value: number, warnAt: number, badAt: number): Tone {
+  if (value >= badAt) return 'bad'
+  return value >= warnAt ? 'warn' : 'ok'
 }
 
-/** 数值文字承担示警：超过 75% 转橙，超过 90% 转红。 */
-export function valueToneClass(percent: number, tone: MetricTone): string {
-  if (percent >= BAD_AT) return 'km-text-bad'
-  if (percent >= WARN_AT) return 'km-text-warn'
-  return `km-text-${tone}`
+/** 没有数据按正常算：缺数据由文案表达，不该染成告警。 */
+export function usageTone(percent: number | null): Tone {
+  return percent === null ? 'ok' : toneAt(percent, WARN_AT, BAD_AT)
 }
 
-/** 没有数据的行（比如未开启 swap）走这个色，不能和正常值混淆。 */
-export const DISABLED_TONE_CLASS = 'text-km-faint'
+export function latencyTone(ms: number): Tone {
+  return toneAt(ms, LATENCY_WARN_AT, LATENCY_BAD_AT)
+}
+
+export function lossTone(percent: number): Tone {
+  return toneAt(percent, LOSS_WARN_AT, LOSS_BAD_AT)
+}
+
+export function slotLossTone(ratio: number): Tone {
+  if (ratio <= 0) return 'ok'
+  return ratio >= SLOT_LOSS_BAD_AT ? 'bad' : 'warn'
+}

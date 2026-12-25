@@ -1,34 +1,30 @@
 /**
- * 详情页容器：取数据、解析曲线颜色、装配图表声明，然后交给当前皮肤排版。
+ * 详情页：取数据、解析曲线颜色、装配图表声明，交给 components/DetailView 排版。
  *
  * 曲线颜色在这里解析而不是在图表组件里，因为 uPlot 在构造时就需要具体的 CSS
- * 颜色值，而这些值要跟随深浅色与皮肤变化。
- *
- * 三套皮肤共用同一批序列与格式化函数，所以同一条曲线的数值在任何皮肤下都
- * 一致，差异只在容器与配色令牌。
+ * 颜色值，而这些值要跟随深浅色变化。
  */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useParams } from 'react-router-dom'
-import { useSyncExternalStore } from 'react'
 
-import AppleDetailView from '../skins/apple/DetailView'
-import ClassicDetailView from '../skins/classic/DetailView'
-import VercelDetailView from '../skins/vercel/DetailView'
+import DetailView from '../components/DetailView'
+import Header from '../components/Header'
 import { useAppearance } from '../hooks/useAppearance'
-import { useAppliedSkin } from '../hooks/useSkin'
-import { useNode, useTotals } from '../hooks/useNodes'
+import { useNode } from '../hooks/useNodes'
 import { useNodeHistory } from '../hooks/useNodeHistory'
 import { usePingStats } from '../hooks/usePingStats'
 import { useThemeSettings } from '../hooks/useThemeSettings'
 import { formatBytes, formatSpeed } from '../lib/format'
 import { authEntryOf } from '../lib/auth'
+import { tasksFor } from '../lib/ping'
 import { getState, subscribe } from '../lib/store'
 import { clearTokenCache, metricColor } from '../lib/tokens'
-import type { RangeKey } from '../hooks/useNodeHistory'
+import { BAD_AT, WARN_AT } from '../lib/tone'
 import type { ChartSeries } from '../components/Chart'
-import type { ChartSpec, DetailModel } from '../skins/model'
+import type { ChartChrome, ChartSpec } from '../components/ChartGrid'
+import type { RangeKey } from '../hooks/useNodeHistory'
 
 const RANGES: readonly RangeKey[] = ['1h', '4h', '24h', '7d', '30d']
 
@@ -37,7 +33,6 @@ export default function NodeDetail() {
   const { uuid = '' } = useParams<{ uuid: string }>()
   const settings = useThemeSettings()
   const node = useNode(uuid)
-  const totals = useTotals()
   const { resolved } = useAppearance(settings.defaultAppearance)
 
   const [range, setRange] = useState<RangeKey>(() => {
@@ -55,13 +50,16 @@ export default function NodeDetail() {
   // 两个快照参数用同一个读取函数，原因见 hooks/useNodes.ts 的说明。
   const readPublicInfo = () => getState().publicInfo
   const readPingTasks = () => getState().pingTasks
+  const readPingLatest = () => getState().pingLatest
   const readViewer = () => getState().viewer
 
   const publicInfo = useSyncExternalStore(subscribe, readPublicInfo, readPublicInfo)
   const allPingTasks = useSyncExternalStore(subscribe, readPingTasks, readPingTasks)
+  const pingLatest = useSyncExternalStore(subscribe, readPingLatest, readPingLatest)
   const viewer = useSyncExternalStore(subscribe, readViewer, readViewer)
 
-  const pingTaskIds = useMemo(() => allPingTasks.map((task) => task.id), [allPingTasks])
+  const tasks = useMemo(() => tasksFor(allPingTasks, uuid), [allPingTasks, uuid])
+  const pingTaskIds = useMemo(() => tasks.map((task) => task.id), [tasks])
   const { series: ping } = usePingStats(
     uuid,
     pingTaskIds,
@@ -77,31 +75,34 @@ export default function NodeDetail() {
 
   /*
    * 曲线颜色从 CSS 令牌读计算值：uPlot 只认具体颜色字符串，`var()` 传给
-   * canvas 会被当成非法值忽略。深浅色或皮肤切换时同一个令牌解析出不同的值，
-   * 所以缓存要先清掉，再把两者一起作为重建键传给图表。
-   *
-   * 这里跟的是 `useAppliedSkin()`（真正写在 `<html>` 上的那个），不是
-   * `settings.style`。设置刚到达的那一次渲染里后者已经变了、DOM 属性还没写，
-   * 此时读令牌会拿到上一套皮肤的颜色并缓存下来 —— 详见 hooks/useSkin.ts。
+   * canvas 会被当成非法值忽略。深浅切换时同一个令牌解析出不同的值，所以缓存
+   * 要先清掉。
    */
-  const skin = useAppliedSkin()
   const colors = useMemo(() => {
     clearTokenCache()
     return {
-      cpu: metricColor('cpu'),
-      mem: metricColor('mem'),
-      swap: metricColor('swap'),
-      disk: metricColor('disk'),
-      up: metricColor('up'),
-      down: metricColor('down'),
-      warn: metricColor('warn'),
-      // 延迟图每条线路一条线，专用的区分色见 index.css 的说明。
-      series: [metricColor('series1'), metricColor('series2'), metricColor('series3')],
+      main: metricColor('ok-fill'),
+      plain: metricColor('dim'),
+      series: ['series1', 'series2', 'series3', 'series4'].map(metricColor),
       axis: metricColor('faint'),
       grid: metricColor('track'),
-      cursor: metricColor('border2'),
+      thresholds: {
+        warn: WARN_AT,
+        bad: BAD_AT,
+        warnColor: metricColor('warn-fill'),
+        badColor: metricColor('bad-fill'),
+      },
     }
-  }, [resolved, skin])
+  }, [resolved])
+
+  /** 任务 → 曲线颜色。图表与信息栏的色点共用这一份，才对得上号。 */
+  const pingColors = useMemo<Record<number, string>>(
+    () =>
+      Object.fromEntries(
+        tasks.map((task, index) => [task.id, colors.series[index % colors.series.length] ?? '']),
+      ),
+    [tasks, colors],
+  )
 
   const percentFormat = useMemo(() => (value: number) => `${value.toFixed(0)}%`, [])
   const loadFormat = useMemo(() => (value: number) => value.toFixed(2), [])
@@ -124,39 +125,27 @@ export default function NodeDetail() {
     }
   }, [range])
 
-  const pingSeries = useMemo<ChartSeries[]>(() => {
-    const tones = colors.series
-    return allPingTasks
-      .map((task, index) => {
+  const pingSeries = useMemo<ChartSeries[]>(
+    () =>
+      tasks.flatMap((task) => {
         const data = ping.byTask[task.id]
-        if (!data) return null
-        return {
-          label: task.name,
-          data,
-          // 用 || 而不是 ??：令牌缺失时读出来的是空串，不是 undefined。
-          stroke: tones[index % tones.length] || colors.cpu,
-        }
-      })
-      .filter((entry): entry is ChartSeries => entry !== null)
-  }, [allPingTasks, ping.byTask, colors])
+        return data ? [{ label: task.name, data, stroke: pingColors[task.id] ?? '' }] : []
+      }),
+    [tasks, ping.byTask, pingColors],
+  )
 
-  /*
-   * 图表声明。经典皮肤不开阈值染色（threshold），维持 1.0 的样子；
-   * 另两套皮肤在越过 75 / 90 的线段上换色。
-   */
   const charts = useMemo<ChartSpec[]>(() => {
-    const threshold = skin !== 'classic'
     const specs: ChartSpec[] = [
       {
         key: 'cpu',
         title: t('metric.cpu'),
         timestamps: history.timestamps,
         series: [
-          { label: t('metric.cpu'), data: history.values.cpu, stroke: colors.cpu, fill: colors.cpu },
+          { label: t('metric.cpu'), data: history.values.cpu, stroke: colors.main, fill: colors.main },
         ],
         format: percentFormat,
         range: [0, 100],
-        threshold,
+        threshold: true,
       },
       {
         key: 'mem',
@@ -166,14 +155,14 @@ export default function NodeDetail() {
           {
             label: t('metric.memory'),
             data: history.values.ram,
-            stroke: colors.mem,
-            fill: colors.mem,
+            stroke: colors.main,
+            fill: colors.main,
           },
-          { label: t('metric.swap'), data: history.values.swap, stroke: colors.swap },
+          { label: t('metric.swap'), data: history.values.swap, stroke: colors.plain },
         ],
         format: percentFormat,
         range: [0, 100],
-        threshold,
+        threshold: true,
       },
       {
         key: 'disk',
@@ -183,13 +172,13 @@ export default function NodeDetail() {
           {
             label: t('metric.disk'),
             data: history.values.disk,
-            stroke: colors.disk,
-            fill: colors.disk,
+            stroke: colors.main,
+            fill: colors.main,
           },
         ],
         format: percentFormat,
         range: [0, 100],
-        threshold,
+        threshold: true,
       },
       {
         key: 'net',
@@ -199,10 +188,11 @@ export default function NodeDetail() {
           {
             label: t('metric.download'),
             data: history.values.net_in,
-            stroke: colors.down,
-            fill: colors.down,
+            stroke: colors.plain,
+            fill: colors.plain,
           },
-          { label: t('metric.upload'), data: history.values.net_out, stroke: colors.up },
+          // 上行用绿色，和卡片上的箭头一致。
+          { label: t('metric.upload'), data: history.values.net_out, stroke: colors.main },
         ],
         format: speedFormat,
         axisFormat: speedAxisFormat,
@@ -213,14 +203,10 @@ export default function NodeDetail() {
         timestamps: history.timestamps,
         series: [
           {
-            /*
-             * 经典皮肤用告警琥珀，和 1.0 逐位一致。新皮肤的告警色专门留给
-             * 「越过阈值」，负载图没有百分比阈值可依，所以走中性主色。
-             */
             label: t('metric.load'),
             data: history.values.load,
-            stroke: threshold ? colors.cpu : colors.warn,
-            fill: threshold ? colors.cpu : colors.warn,
+            stroke: colors.plain,
+            fill: colors.plain,
           },
         ],
         format: loadFormat,
@@ -240,7 +226,6 @@ export default function NodeDetail() {
 
     return specs
   }, [
-    skin,
     history,
     colors,
     pingSeries,
@@ -254,33 +239,47 @@ export default function NodeDetail() {
     t,
   ])
 
-  const model: DetailModel = {
-    sitename: publicInfo?.sitename || 'Komari',
-    totals,
-    authEntry: authEntryOf(viewer),
-    settings,
-    node,
-    range,
-    ranges: RANGES,
-    onRangeChange: setRange,
-    history,
-    historyLoading: loading,
-    ping,
-    charts,
-    chartChrome: {
-      axisColor: colors.axis,
-      gridColor: colors.grid,
-      cursorColor: colors.cursor,
-      formatTime: timeFormat,
-      // 皮肤也要进重建键：同名令牌在另一套皮肤下是另一个颜色。
-      rebuildKey: `${skin}-${resolved}`,
-      lossLabel: t('metric.loss'),
-    },
+  const chrome: ChartChrome = {
+    axisColor: colors.axis,
+    gridColor: colors.grid,
+    cursorColor: colors.grid,
+    formatTime: timeFormat,
+    rebuildKey: resolved,
+    lossLabel: t('metric.loss'),
   }
 
-  // 选哪套视图跟着设置走；颜色跟着已生效的皮肤走，两者在设置到达那一帧会
-  // 短暂不同步，下一帧收敛。
-  if (settings.style === 'classic') return <ClassicDetailView {...model} />
-  if (settings.style === 'vercel') return <VercelDetailView {...model} />
-  return <AppleDetailView {...model} />
+  return (
+    <>
+      <Header
+        sitename={publicInfo?.sitename || 'Komari'}
+        description={publicInfo?.description ?? ''}
+        authEntry={authEntryOf(viewer)}
+      />
+      <main className="km-main km-page-instance km-wrap">
+        {node ? (
+          <DetailView
+            node={node}
+            settings={settings}
+            pingTasks={tasks}
+            pingValues={Object.fromEntries(
+              tasks.map((task) => [task.id, pingLatest[`${uuid}:${task.id}`]]),
+            )}
+            pingColors={pingColors}
+            range={range}
+            ranges={RANGES}
+            onRangeChange={setRange}
+            charts={charts}
+            chrome={chrome}
+            thresholds={colors.thresholds}
+            chartsLoading={loading && history.timestamps.length === 0}
+            chartsEmpty={!loading && history.timestamps.length === 0}
+          />
+        ) : (
+          <p className="km-glass rounded-[20px] py-16 text-center text-km-dim">
+            {t('state.loading')}
+          </p>
+        )}
+      </main>
+    </>
+  )
 }

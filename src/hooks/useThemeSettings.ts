@@ -11,25 +11,25 @@
 import { useSyncExternalStore } from 'react'
 
 import { getState, subscribe } from '../lib/store'
-import type { DefaultAppearance, SkinName, ThemeSettings } from '../lib/types'
+import type { BackgroundName, DefaultAppearance, ThemeSettings } from '../lib/types'
 
 /**
- * 风格的出厂默认值。
+ * 首屏缓存的键，和 index.html 的 pre-paint 脚本共用，改这里必须同步改那边。
  *
- * 服务端对后台没存过的键一律补 manifest 的默认值
- * （`.tmp/komari/database/utils.go` 里的 `managedconfig.DefaultValue`），
- * 分不出新装和老装，所以老站点升级后也会落到这里 —— 这是产品决策，
- * 不是疏漏，Release 说明里要写明「想保留原样就到后台选经典」。
+ * 背景键的值是 `silver`、`none` 或图片地址本身 —— 地址必然以 `http` 或 `/`
+ * 开头，不会和前两个撞上。
  */
-const DEFAULT_SKIN: SkinName = 'apple'
+export const BACKGROUND_CACHE_KEY = 'km-minimal-background'
+export const DEFAULT_APPEARANCE_CACHE_KEY = 'km-minimal-default-appearance'
 
-const SKINS: readonly SkinName[] = ['classic', 'vercel', 'apple']
+const BACKGROUNDS: readonly BackgroundName[] = ['silver', 'none', 'custom']
 const APPEARANCES: readonly DefaultAppearance[] = ['system', 'light', 'dark']
 
 export const DEFAULT_SETTINGS: ThemeSettings = {
-  style: DEFAULT_SKIN,
+  background: 'silver',
+  backgroundImage: '',
   defaultAppearance: 'system',
-  showAttention: true,
+  showAttention: false,
   defaultView: 'grid',
   refreshInterval: 2,
   showDisk: true,
@@ -84,7 +84,7 @@ const isNumber = (entry: unknown): entry is number =>
  * 读 `select` 型设置。
  *
  * 后台存的是选项字符串本身。大小写与首尾空白都容错一下：这个值可能由管理员
- * 手改数据库写进去，一个空格就让整套界面回退到默认风格，排查起来毫无线索。
+ * 手改数据库写进去，一个空格就让设置静默回退到默认值，排查起来毫无线索。
  */
 function readChoice<T extends string>(raw: unknown, allowed: readonly T[], fallback: T): T {
   if (typeof raw !== 'string') return fallback
@@ -92,12 +92,30 @@ function readChoice<T extends string>(raw: unknown, allowed: readonly T[], fallb
   return allowed.find((entry) => entry === value) ?? fallback
 }
 
+/**
+ * 背景图地址，只放行 http(s) 和站内绝对路径，其余一律当没填。
+ *
+ * 不收相对路径：`bg.jpg` 在 `/instance/<uuid>` 下会解析成 `/instance/bg.jpg`，
+ * 首页有背景、详情页没有，比直接不生效更难排查。`//host/x` 同样挡掉，它看着像
+ * 站内路径，实际是外站。index.html 的 pre-paint 脚本用的是同一条规则。
+ */
+function readImageUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return ''
+  const value = raw.trim()
+  return /^(https?:\/\/|\/(?!\/))/i.test(value) ? value : ''
+}
+
 export function resolveSettings(raw: Record<string, unknown> | undefined | null): ThemeSettings {
   if (!raw || typeof raw !== 'object') return DEFAULT_SETTINGS
 
   const view = raw['defaultView']
+  const image = readImageUrl(raw['backgroundImage'])
+  const background = readChoice(raw['background'], BACKGROUNDS, DEFAULT_SETTINGS.background)
+  const custom = background === 'custom' && image !== ''
   return {
-    style: readChoice(raw['style'], SKINS, DEFAULT_SETTINGS.style),
+    // 选了自定义却没给出可用地址，铺默认背景，而不是留一片空底。
+    background: background === 'custom' && !custom ? DEFAULT_SETTINGS.background : background,
+    backgroundImage: custom ? image : '',
     defaultAppearance: readChoice(
       raw['defaultAppearance'],
       APPEARANCES,
@@ -122,9 +140,28 @@ export function resolveSettings(raw: Record<string, unknown> | undefined | null)
   }
 }
 
+/**
+ * 设置到达之前用的值：默认值，加上首屏缓存里的背景与明暗。
+ *
+ * 不能直接用默认值。pre-paint 脚本已经按缓存铺好背景、定好明暗，这里若给出
+ * 另一个答案，页面会先闪成默认样子，等设置到达再闪回来。
+ */
+function initialSettings(): ThemeSettings {
+  try {
+    const cached = localStorage.getItem(BACKGROUND_CACHE_KEY)
+    return resolveSettings({
+      background: cached === null || cached === 'silver' || cached === 'none' ? cached : 'custom',
+      backgroundImage: cached,
+      defaultAppearance: localStorage.getItem(DEFAULT_APPEARANCE_CACHE_KEY),
+    })
+  } catch {
+    return DEFAULT_SETTINGS
+  }
+}
+
 /** 缓存起来，这样无关的 store 更新不会改变快照的对象引用。 */
 let cachedRaw: Record<string, unknown> | undefined
-let cachedResolved: ThemeSettings = DEFAULT_SETTINGS
+let cachedResolved: ThemeSettings = initialSettings()
 
 function getSnapshot(): ThemeSettings {
   const raw = getState().publicInfo?.theme_settings

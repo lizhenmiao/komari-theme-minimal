@@ -1,7 +1,7 @@
 {
   "name": "Minimal",
   "short": "minimal",
-  "description": "三种界面风格（Apple / Vercel / 经典）由管理员在后台切换，支持网格与表格双视图 / Three interface styles (Apple, Vercel, Classic) chosen by the admin, with grid and table views.",
+  "description": "毛玻璃监控面板，卡片与表格双视图，背景可换 / A frosted-glass monitoring dashboard with card and table views and a configurable background.",
   "version": "1.0.1",
   "author": "lizhenmiao",
   "url": "https://github.com/lizhenmiao/komari-theme-minimal",
@@ -20,15 +20,26 @@
         "name": { "zh-CN": "外观", "zh-TW": "外觀", "en": "Appearance" }
       },
       {
-        "key": "style",
+        "key": "background",
         "type": "select",
-        "name": { "zh-CN": "界面风格", "zh-TW": "介面風格", "en": "Interface style" },
-        "options": "apple,vercel,classic",
-        "default": "apple",
+        "name": { "zh-CN": "背景", "zh-TW": "背景", "en": "Background" },
+        "options": "silver,none,custom",
+        "default": "silver",
         "help": {
-          "zh-CN": "apple：浅色大圆角卡片、环形仪表。vercel：深色为主、极简细线、趋势曲线。classic：1.0 版的单色卡片与分段仪表条。访客看到的是这里选的风格，不能自行切换。",
-          "zh-TW": "apple：淺色大圓角卡片、環形儀表。vercel：深色為主、極簡細線、趨勢曲線。classic：1.0 版的單色卡片與分段儀表條。訪客看到的是這裡選的風格，不能自行切換。",
-          "en": "apple: light rounded cards with activity rings. vercel: monochrome, hairline borders, trend lines. classic: the 1.0 cards with segmented bars. Visitors see what you pick here and cannot switch it themselves."
+          "zh-CN": "silver：内置的银白光线。none：纯色底，不铺背景，低配设备也更流畅。custom：使用下面填写的图片，地址没填或不合法时仍显示 silver。",
+          "zh-TW": "silver：內建的銀白光線。none：純色底，不鋪背景，低階裝置也更流暢。custom：使用下面填寫的圖片，網址沒填或不合法時仍顯示 silver。",
+          "en": "silver: the built-in silver light. none: a plain base, also lighter on low-end devices. custom: the image below; silver is still shown if the address is empty or invalid."
+        }
+      },
+      {
+        "key": "backgroundImage",
+        "type": "string",
+        "name": { "zh-CN": "自定义背景图片地址", "zh-TW": "自訂背景圖片網址", "en": "Custom background image URL" },
+        "default": "",
+        "help": {
+          "zh-CN": "背景选 custom 时生效。填 https:// 开头的完整地址，或以 / 开头的站内路径。图片由访客的浏览器直接下载，图床能看到访客的 IP；介意的话请放在自己的站点上。带 expires 等有效期参数的临时链接到期后会失效，不要使用。",
+          "zh-TW": "背景選 custom 時生效。填 https:// 開頭的完整網址，或以 / 開頭的站內路徑。圖片由訪客的瀏覽器直接下載，圖床能看到訪客的 IP；介意的話請放在自己的站點上。帶 expires 等有效期參數的臨時連結到期後會失效，不要使用。",
+          "en": "Used when the background is custom. Enter a full https:// address or a site path starting with /. Each visitor's browser downloads the image directly, so the image host sees their IP; host it on your own site if that matters. Do not use temporary links with an expires parameter, they stop working."
         }
       },
       {
@@ -78,11 +89,11 @@
           "zh-TW": "顯示「需要注意」板塊",
           "en": "Show the attention panel"
         },
-        "default": true,
+        "default": false,
         "help": {
-          "zh-CN": "首页顶部列出离线、占用过高、配额用尽、临近到期的节点。仅 apple 与 vercel 风格有这个板块；关闭后卡片上的提示与顶栏计数照常显示。",
-          "zh-TW": "首頁頂部列出離線、占用過高、配額用盡、臨近到期的節點。僅 apple 與 vercel 風格有這個板塊；關閉後卡片上的提示與頂欄計數照常顯示。",
-          "en": "Lists nodes that are offline, running hot, out of quota, or expiring soon at the top of the home page. Only the apple and vercel styles have this panel; card badges and the navbar count stay either way."
+          "zh-CN": "在首页统计下方单独列出离线、占用过高、配额将尽、临近到期的节点。节点很多、一屏看不完时有用。关闭后这些提示仍会显示在各自的卡片上。",
+          "zh-TW": "在首頁統計下方單獨列出離線、佔用過高、配額將盡、臨近到期的節點。節點很多、一屏看不完時有用。關閉後這些提示仍會顯示在各自的卡片上。",
+          "en": "Lists nodes that are offline, running hot, low on quota, or expiring soon below the home page totals. Useful when there are too many nodes for one screen. The same hints stay on each card when this is off."
         }
       },
       {
@@ -100,23 +111,23 @@
       {
         "key": "showSparkline",
         "type": "switch",
-        "name": { "zh-CN": "显示迷你趋势图", "zh-TW": "顯示迷你趨勢圖", "en": "Show sparkline" },
+        "name": { "zh-CN": "显示 CPU 趋势线", "zh-TW": "顯示 CPU 趨勢線", "en": "Show CPU trend line" },
         "default": true,
         "help": {
-          "zh-CN": "每张卡片一条趋势线。节点较多时会增加历史查询量，已启用服务端降采样。",
-          "zh-TW": "每張卡片一條趨勢線。節點較多時會增加歷史查詢量，已啟用伺服端降採樣。",
-          "en": "One trend line per card. Adds history queries when node count is high; server-side downsampling is used."
+          "zh-CN": "卡片 CPU 一格里的小折线。取自页面打开后收到的实时数据，不额外请求历史，刚打开时是空的。",
+          "zh-TW": "卡片 CPU 一格裡的小折線。取自頁面開啟後收到的即時資料，不額外請求歷史，剛開啟時是空的。",
+          "en": "The small line in each card's CPU cell. Drawn from live data received since the page opened, with no extra history queries, so it starts empty."
         }
       },
       {
         "key": "showTraffic",
         "type": "switch",
-        "name": { "zh-CN": "显示流量配额", "zh-TW": "顯示流量配額", "en": "Show traffic quota" },
+        "name": { "zh-CN": "显示流量", "zh-TW": "顯示流量", "en": "Show traffic" },
         "default": true,
         "help": {
-          "zh-CN": "按节点的 traffic_limit_type（sum/max/min/up/down）分别计算。",
-          "zh-TW": "依節點的 traffic_limit_type（sum/max/min/up/down）分別計算。",
-          "en": "Computed per node according to traffic_limit_type (sum/max/min/up/down)."
+          "zh-CN": "设了限额的节点显示用量占比，按各自的 traffic_limit_type（sum/max/min/up/down）计算；没设的显示累计流量。",
+          "zh-TW": "設了限額的節點顯示用量占比，依各自的 traffic_limit_type（sum/max/min/up/down）計算；沒設的顯示累計流量。",
+          "en": "Nodes with a cap show the share used, computed by their traffic_limit_type (sum/max/min/up/down); others show running totals."
         }
       },
       {
@@ -152,9 +163,9 @@
         "name": { "zh-CN": "卡片上展示的探测任务", "zh-TW": "卡片上展示的探測任務", "en": "Ping tasks shown on cards" },
         "default": "[]",
         "help": {
-          "zh-CN": "选 2-3 个，例如电信/联通/移动，会在卡片上并排显示。留空则仅在详情页展示全部任务。",
-          "zh-TW": "選 2-3 個，例如中華/遠傳/台哥大，會在卡片上並排顯示。留空則僅在詳情頁展示全部任務。",
-          "en": "Pick 2-3 tasks to show side by side on each card. Empty means detail page only."
+          "zh-CN": "建议 2-3 个，例如电信/联通/移动，每个占一行。留空则显示前 3 个；详情页始终展示全部。",
+          "zh-TW": "建議 2-3 個，例如中華/遠傳/台哥大，每個佔一行。留空則顯示前 3 個；詳情頁始終展示全部。",
+          "en": "Pick 2-3, one row each. Empty shows the first three; the detail page always shows all of them."
         }
       },
       {

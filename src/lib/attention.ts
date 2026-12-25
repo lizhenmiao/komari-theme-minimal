@@ -2,7 +2,7 @@
  * 「需要注意」判定：一个节点现在有哪些值得说出来的问题。
  *
  * 三处共用同一份结果，各写一份必然漂移：
- *   - 首页的「需要注意」板块（apple / vercel，受 showAttention 控制）
+ *   - 首页的「需要注意」板块（受 showAttention 控制）
  *   - 卡片上的问题徽章
  *   - 详情页顶部的一句话状态
  *
@@ -113,7 +113,7 @@ export function majorIssues(node: NodeView): Issue[] {
 
 export type NodeLevel = 'offline' | 'bad' | 'warn' | 'ok'
 
-/** 整个节点的档位。卡片边框、表格行、详情页状态条用它。 */
+/** 整个节点的档位。状态点与详情页状态条用它。 */
 export function nodeLevel(node: NodeView): NodeLevel {
   if (!node.status?.online) return 'offline'
   const issues = majorIssues(node)

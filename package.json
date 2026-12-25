@@ -2,7 +2,7 @@
   "name": "komari-theme-minimal",
   "private": true,
   "type": "module",
-  "description": "A Komari Monitor theme with three admin-selectable styles: Apple, Vercel and Classic.",
+  "description": "A frosted-glass Komari Monitor theme with card and table views and a configurable background.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",

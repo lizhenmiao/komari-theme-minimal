@@ -1,15 +1,6 @@
 @import 'tailwindcss';
 
 /*
- * 两套新皮肤（vercel / apple）的令牌覆盖与共用组件类。
- *
- * 必须放在所有规则之前 —— CSS 的 @import 只允许出现在样式表开头。覆盖能压住
- * 下面 @theme 生成的 `:root` 默认值靠的是选择器优先级（`html[data-style]` 的
- * 0,1,1 高于 `:root` 的 0,1,0），不是源码顺序，所以位置在前不影响生效。
- */
-@import './skins/skins.css';
-
-/*
  * Tailwind v4 会自动从项目根目录扫描源文件，那样 design/ 里的独立 HTML 设计稿
  * 也会被扫进最终样式表。设计稿只是视觉参照，不属于产物。
  */
@@ -22,328 +13,332 @@
  */
 @custom-variant dark (&:where(.dark, .dark *));
 
+@font-face {
+  font-family: 'Inter';
+  src: url('./assets/fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 /*
- * 配色令牌。这里定义的每个 --color-* 都会被 Tailwind 生成对应工具类
- * （bg-km-panel、text-km-cpu、border-km-border），组件里只用工具类，
- * 不写具体色值 —— 换配色只改这一处，不必逐个组件搜替换。
+ * 配色令牌。每个 --color-* 都会生成对应工具类（bg-km-panel、text-km-dim），
+ * 组件里只用工具类和下面的 km-* 类，不写具体色值。深色值在 .dark 里覆盖同名
+ * 变量，所以工具类不需要 dark: 前缀。
  *
- * 深色值在下面的 .dark 块里覆盖同名变量，所以工具类本身不需要 dark: 前缀。
+ * 背景与面板只有黑白灰，绿 / 橙 / 红三档状态色是整页仅有的彩色；延迟图要区分
+ * 多条线路，另有一组 series 色，刻意避开状态色。
+ *
+ * 用 static：Tailwind 默认只输出被样式引用到的主题变量，而图表的颜色是
+ * lib/tokens.ts 在 JS 里读的，不加这个词会被当成没用而裁掉。
  */
-@theme {
-  --color-km-bg: #f3f5f8;
-  --color-km-panel: #ffffff;
-  --color-km-panel2: #f4f6f9;
-  --color-km-border: #dfe3e9;
-  --color-km-border2: #c9cfd8;
-  /* 面板内部的分组分隔线。比外框略深一点，分组边界才看得出来。 */
-  --color-km-hair: #dddddd;
-  --color-km-text: #1d2632;
-  /*
-   * 以下三个是为新皮肤引入的，经典皮肤也给值，组件才能无条件使用。
-   * raised 在经典皮肤下等于 panel2，good 等于 ok，accent 取 cpu 的青。
-   */
-  --color-km-raised: #f4f6f9;
-  --color-km-good: #059669;
-  --color-km-accent: #0e7490;
-  --color-km-dim: #5d6a78;
-  --color-km-faint: #8b96a3;
-  --color-km-track: #e8ebf0;
+@theme static {
+  --color-km-bg: #e6eaf1;
+  --color-km-panel: rgb(255 255 255 / 0.64);
+  --color-km-panel-hover: rgb(255 255 255 / 0.7);
+  /* 菜单与图表读数浮层，要盖住下面的内容，所以不透明。 */
   --color-km-tip: #ffffff;
+  --color-km-border: rgb(28 38 58 / 0.13);
+  /* 面板上沿的高光，玻璃的厚度感来自这一条。 */
+  --color-km-edge: rgb(255 255 255 / 0.85);
+  --color-km-hair: rgb(28 38 58 / 0.1);
+  --color-km-chip: rgb(28 38 58 / 0.06);
+  --color-km-track: rgb(28 38 58 / 0.13);
+  --color-km-text: #12151c;
+  --color-km-dim: #4b5260;
+  --color-km-faint: #5d6574;
 
-  --color-km-cpu: #0891b2;
-  --color-km-mem: #c026d3;
-  --color-km-disk: #d97706;
-  --color-km-swap: #65a30d;
-  --color-km-quota: #0284c7;
-  --color-km-up: #0891b2;
-  --color-km-down: #6366f1;
-  --color-km-ok: #059669;
-  --color-km-warn: #ea580c;
-  --color-km-bad: #e11d48;
+  /* 状态色分两组：文字要够对比度，填充要够鲜明，同一个值做不到两头兼顾。 */
+  --color-km-ok: #08704e;
+  --color-km-warn: #9a5200;
+  --color-km-bad: #b3142f;
+  --color-km-ok-fill: #10b27c;
+  --color-km-warn-fill: #f29a11;
+  --color-km-bad-fill: #ef3f5b;
+  --color-km-info-fill: #3f8cff;
 
-  --font-km-mono: ui-monospace, 'Cascadia Mono', Consolas, 'JetBrains Mono', Menlo, monospace;
-}
+  --color-km-series1: #2563c9;
+  --color-km-series2: #8b45c9;
+  --color-km-series3: #0f7f8c;
+  --color-km-series4: #6b7280;
 
-/*
- * 多线图的区分色（延迟图每条线路一条）。
- *
- * 经典皮肤取值刻意等于 cpu / mem / swap，和 1.0 的配色逐位一致；两套新皮肤
- * 把指标色收成了灰阶，没有这一组的话三条线路会挤成同一个黑。
- *
- * 不能放进 @theme：Tailwind v4 只输出被工具类用到的主题变量，这三个只由
- * lib/tokens.ts 在 JS 里读取，放在 @theme 里会被整个裁掉，浅色经典皮肤下
- * 读出空串，延迟图的第一条线就画不出来。
- */
-:root {
-  --color-km-series1: #0891b2;
-  --color-km-series2: #c026d3;
-  --color-km-series3: #65a30d;
-}
-
-.dark {
-  --color-km-bg: #0b0d10;
-  --color-km-panel: #12151a;
-  --color-km-panel2: #171b21;
-  --color-km-border: #22262d;
-  --color-km-border2: #31363f;
-  --color-km-hair: #1a1e24;
-  --color-km-text: #dce4ee;
-  --color-km-raised: #171b21;
-  --color-km-good: #34d399;
-  --color-km-accent: #22d3ee;
-  --color-km-series1: #22d3ee;
-  --color-km-series2: #e879f9;
-  --color-km-series3: #a3e635;
-  --color-km-dim: #93a1b1;
-  --color-km-faint: #5c6a79;
-  --color-km-track: #1b1f26;
-  --color-km-tip: #161a20;
-
-  --color-km-cpu: #22d3ee;
-  --color-km-mem: #e879f9;
-  --color-km-disk: #fbbf24;
-  --color-km-swap: #a3e635;
-  --color-km-quota: #38bdf8;
-  --color-km-up: #22d3ee;
-  --color-km-down: #818cf8;
-  --color-km-ok: #34d399;
-  --color-km-warn: #fb923c;
-  --color-km-bad: #fb7185;
+  --font-sans: 'Inter', system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 
 :root {
+  --km-default-scene: url('./assets/silver-light.svg');
+  --km-scrim: rgb(240 243 248 / 0.18);
+  --km-frost: blur(20px) saturate(135%);
+  --km-shadow: 0 10px 34px rgb(40 55 85 / 0.12);
   color-scheme: light;
 }
 
-:root:is(.dark) {
+.dark {
+  --color-km-bg: #08090c;
+  --color-km-panel: rgb(13 15 20 / 0.58);
+  --color-km-panel-hover: rgb(20 23 30 / 0.62);
+  --color-km-tip: #171a21;
+  --color-km-border: rgb(255 255 255 / 0.14);
+  --color-km-edge: rgb(255 255 255 / 0.13);
+  --color-km-hair: rgb(255 255 255 / 0.1);
+  --color-km-chip: rgb(255 255 255 / 0.09);
+  --color-km-track: rgb(255 255 255 / 0.15);
+  --color-km-text: #f3f5f8;
+  --color-km-dim: #b3b8c2;
+  --color-km-faint: #979dab;
+
+  --color-km-ok: #2fd39a;
+  --color-km-warn: #ffb03a;
+  --color-km-bad: #ff6b81;
+  --color-km-ok-fill: #18bf87;
+  --color-km-warn-fill: #ffa31a;
+  --color-km-bad-fill: #ff4d67;
+
+  --color-km-series1: #6ea8ff;
+  --color-km-series2: #c79bff;
+  --color-km-series3: #4fd0dc;
+  --color-km-series4: #a7adba;
+
+  --km-default-scene: url('./assets/silver-dark.svg');
+  --km-scrim: rgb(5 6 9 / 0.12);
+  /* 压低玻璃后面的亮度：背景高光落在卡片后时，小字仍有 4.5:1 的对比度。 */
+  --km-frost: blur(20px) saturate(135%) brightness(0.46);
+  --km-shadow: 0 14px 40px rgb(0 0 0 / 0.36);
   color-scheme: dark;
 }
 
+/* 自选图片的明暗不可控，遮罩压重一档，保证卡片外的文字读得清。 */
+[data-bg='custom'] {
+  --km-scrim: rgb(240 243 248 / 0.42);
+}
+.dark[data-bg='custom'] {
+  --km-scrim: rgb(5 6 9 / 0.38);
+}
+
+/*
+ * 档位 → 颜色。组件只写 `data-tone="warn"`，文字用 --km-tone、填充用
+ * --km-tone-fill，不必为每种元素各准备三个类名。
+ */
+[data-tone='ok'] {
+  --km-tone: var(--color-km-ok);
+  --km-tone-fill: var(--color-km-ok-fill);
+}
+[data-tone='warn'] {
+  --km-tone: var(--color-km-warn);
+  --km-tone-fill: var(--color-km-warn-fill);
+}
+[data-tone='bad'] {
+  --km-tone: var(--color-km-bad);
+  --km-tone-fill: var(--color-km-bad-fill);
+}
+
 body {
-  @apply bg-km-bg text-km-text antialiased;
-  font:
-    14px / 1.5 system-ui,
-    'Segoe UI',
-    'Microsoft YaHei',
-    sans-serif;
+  @apply bg-km-bg font-sans text-km-text antialiased;
+  font-size: 14px;
+  line-height: 1.5;
+  /* cv11 是单层的 a，小字号下更清楚；tnum 让轮询刷新时数字不左右跳。 */
+  font-feature-settings: 'cv11', 'tnum';
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-km-text);
+  outline-offset: 2px;
 }
 
 @layer components {
-  /* 硬边框面板，不带阴影；阴影只留给悬停和浮层，用来表达层级。 */
-  .km-card {
-    @apply rounded-[10px] border border-km-border bg-km-panel;
-  }
-
-  .km-card-link {
-    @apply cursor-pointer transition duration-150 hover:-translate-y-px hover:border-km-border2
-      hover:shadow-[0_6px_20px_rgb(15_23_42/0.07)] dark:hover:shadow-[0_6px_20px_rgb(0_0_0/0.45)];
-  }
-
-  .km-label {
-    @apply text-[12px] font-medium text-km-dim;
-  }
-
-  /* 区块小标题：小号、大写、宽字距。 */
-  .km-section {
-    @apply text-[10px] font-semibold tracking-[0.14em] text-km-faint uppercase;
-  }
-
-  /* 等宽 + 定宽数字，避免数值跳动时左右横移。 */
-  .km-num {
-    @apply font-km-mono tabular-nums;
-  }
-
-  .km-chip {
-    @apply rounded border border-km-border px-1.5 py-px text-[11px] leading-[1.5];
-  }
-
-  .km-pill {
-    @apply inline-flex items-baseline gap-1 rounded-[5px] border border-km-border2 px-1.5 py-px
-      text-[11px] leading-[1.5];
-  }
-
   /*
-   * 内部分隔线与面板外框分开取值。深色下外框已经很淡，分隔线要再收一档，
-   * 否则一块面板看起来像被切成好几块。
+   * 背景层。固定不随页面滚动，也不接收事件。高度取 lvh：手机滚动时地址栏会
+   * 收起，跟着可视高度变的话背景图每次都要重新缩放，看起来在抖。
    */
-  .km-hair {
-    @apply border-km-hair;
+  .km-scene {
+    @apply pointer-events-none fixed inset-x-0 top-0 -z-10;
+    height: 100lvh;
+    background:
+      linear-gradient(var(--km-scrim), var(--km-scrim)),
+      var(--km-scene, var(--km-default-scene)) center / cover no-repeat;
+  }
+  [data-bg='none'] .km-scene {
+    display: none;
   }
 
-  .km-seg {
-    @apply inline-flex items-center gap-0.5 rounded-lg border border-km-border p-0.5;
+  /* 页面内容的统一宽度。顶栏、正文、页脚共用，左右缘才对得齐。 */
+  .km-wrap {
+    @apply mx-auto w-full max-w-[1400px] px-3.5 sm:px-6;
   }
 
-  /* 激活态反白：底色用正文色，文字用背景色。 */
-  .km-seg-on {
-    @apply rounded-md bg-km-text px-2.5 py-1 text-[12px] font-medium text-km-bg;
+  /* 毛玻璃面板，圆角由使用处决定。 */
+  .km-glass {
+    border: 1px solid var(--color-km-border);
+    background: var(--color-km-panel);
+    box-shadow:
+      inset 0 1px 0 var(--color-km-edge),
+      var(--km-shadow);
+    -webkit-backdrop-filter: var(--km-frost);
+    backdrop-filter: var(--km-frost);
+  }
+  /* 没有背景就没有东西可模糊，省掉这笔合成开销。 */
+  [data-bg='none'] .km-glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
-  .km-seg-off {
-    @apply rounded-md px-2.5 py-1 text-[12px] font-medium text-km-dim transition
-      hover:bg-km-panel2 hover:text-km-text;
+  /* 数值按档位上色。正常档沿用正文色，彩色只留给需要看一眼的数字。 */
+  .km-value[data-tone='warn'],
+  .km-value[data-tone='bad'] {
+    color: var(--km-tone);
+  }
+  .km-toned {
+    color: var(--km-tone);
   }
 
-  /* 静态时只有图标本身，边框和底色悬停才浮出来。 */
-  .km-iconbtn {
-    @apply grid size-8 place-items-center rounded-lg border border-transparent text-km-dim
-      transition hover:border-km-border2 hover:bg-km-panel2 hover:text-km-text;
-  }
-
-  /*
-   * 深色下不用正文色反白。#dce4ee 当底色偏灰，压成接近纯白的冷色更像终端里的
-   * 选中态，也和光晕背景拉开对比。
-   */
-  :is(.dark) .km-seg-on {
-    @apply bg-[#e6edf5] text-[#0a0d12];
-  }
-
-  /*
-   * 汇总条单格。分隔线画在格子自己身上，父级 overflow-hidden 负责裁掉圆角外的部分。
-   * 两列时第二行才需要上边框、偶数列才需要左边框；四列时全在一行，只留左边框。
-   */
-  .km-scell {
-    @apply border-km-hair px-5 py-4 [&:nth-child(even)]:border-l
-      [&:nth-child(n+3)]:border-t sm:border-t-0 sm:border-l sm:first:border-l-0;
-  }
-
-  /*
-   * 骨架块。底色用仪表条的槽色，深浅两套配色都协调，不必单独定义变量。
-   * 呼吸动画表达「正在加载」；静止的灰块容易被误读成渲染坏了。
-   */
-  .km-skeleton {
-    @apply animate-pulse rounded bg-km-track;
-  }
-
-  /* 汇总条的标签与数值。数值用 tabular-nums，轮询刷新时宽度不跳。 */
-  .km-slb {
-    @apply text-[10px] font-semibold tracking-[0.14em] text-km-faint uppercase;
-  }
-
-  .km-sval {
-    @apply mt-1 font-mono text-[18px] font-semibold tabular-nums;
-  }
-}
-
-/*
- * LED 分段仪表条。槽是实体背景，填充是子元素，分段靠 mask 抠洞：
- * 5px 实体 + 2px 缺口、7px 一个周期。mask 以填充元素自身左边缘为起点，
- * 填充从左生长，所以格子位置不随宽度变化而抖动。
- */
-@layer components {
+  /* 细条：槽 + 填充。 */
   .km-track {
-    @apply h-[10px] overflow-hidden rounded-[3px] bg-km-track;
+    @apply block h-1 overflow-hidden rounded-full bg-km-track;
   }
-
-  .km-bar {
-    @apply h-full transition-[width] duration-500;
-    -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
-    mask-image: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
-  }
-}
-
-/*
- * 逐指标配色，每个指标占一个色系，扫一眼就知道哪条是哪条。
- *
- * 告警只改数值文字的颜色，不改条形颜色：四条仪表条颜色各异，全变红会丢掉
- * 「哪条是哪个指标」的辨识度，而文字变色已经足够示警。
- */
-@layer components {
-  .km-fill-cpu {
-    @apply bg-km-cpu;
-  }
-  .km-fill-mem {
-    @apply bg-km-mem;
-  }
-  .km-fill-disk {
-    @apply bg-km-disk;
-  }
-  .km-fill-swap {
-    @apply bg-km-swap;
-  }
-  .km-fill-quota {
-    @apply bg-km-quota;
-  }
-  .km-fill-warn {
-    @apply bg-km-warn;
-  }
-  .km-fill-bad {
-    @apply bg-km-bad;
-  }
-
-  .km-text-cpu {
-    @apply text-km-cpu;
-  }
-  .km-text-mem {
-    @apply text-km-mem;
-  }
-  .km-text-disk {
-    @apply text-km-disk;
-  }
-  .km-text-swap {
-    @apply text-km-swap;
-  }
-  .km-text-quota {
-    @apply text-km-quota;
-  }
-  /* 上下行固定成一对青/靛，方向靠颜色区分，不靠读箭头。 */
-  .km-text-up {
-    @apply text-km-up;
-  }
-  .km-text-down {
-    @apply text-km-down;
-  }
-  .km-text-warn {
-    @apply text-km-warn;
-  }
-  .km-text-bad {
-    @apply text-km-bad;
+  .km-fill {
+    @apply block h-full rounded-full transition-[width] duration-500;
+    background: var(--km-tone-fill);
   }
 
   /*
-   * 延迟药丸。边框用 color-mix 把语义色调淡，比额外定义一组浅色变量更省，
-   * 也保证边框永远跟着数值色走。
+   * 主条下面的第二条。上下外边距加自身高度正好等于主条的下边距，旁边的格子不用
+   * 跟着变高。正常档用灰白，和上面那条分得开。
    */
-  .km-pill-cpu {
-    border-color: color-mix(in srgb, var(--color-km-cpu) 40%, transparent);
-    @apply text-km-cpu;
+  .km-track-thin {
+    @apply my-0.5 block h-0.5 overflow-hidden rounded-full bg-km-track;
   }
-  .km-pill-mem {
-    border-color: color-mix(in srgb, var(--color-km-mem) 40%, transparent);
-    @apply text-km-mem;
+  .km-track-thin .km-fill[data-tone='ok'] {
+    background: var(--color-km-dim);
   }
-  .km-pill-swap {
-    border-color: color-mix(in srgb, var(--color-km-swap) 40%, transparent);
-    @apply text-km-swap;
-  }
-  .km-pill-warn {
-    border-color: color-mix(in srgb, var(--color-km-warn) 45%, transparent);
-    @apply text-km-warn;
-  }
-  .km-pill-bad {
-    border-color: color-mix(in srgb, var(--color-km-bad) 45%, transparent);
-    @apply text-km-bad;
-  }
-  .km-pill-neutral {
-    @apply text-km-dim;
-  }
-}
 
-/*
- * 状态点。在线是带扩散水波纹的呼吸效果，离线是静态实心点 —— 死掉的节点不该
- * 看起来还活着。
- */
-@layer components {
+  /* 状态点。在线时带扩散的水波纹，离线是静止的 —— 掉线的节点不该看起来还活着。 */
   .km-dot {
-    @apply relative inline-block size-2 shrink-0 rounded-full;
+    @apply relative inline-block size-[9px] shrink-0 rounded-full;
+    background: var(--km-tone-fill, var(--color-km-track));
   }
-
   .km-dot-live::after {
     content: '';
     @apply absolute inset-0 rounded-full;
-    background-color: inherit;
+    background: inherit;
     animation: km-ripple 2.4s ease-out infinite;
+  }
+
+  .km-tag {
+    @apply inline-block rounded-full border border-km-hair bg-km-chip px-2.5 text-[12px] leading-6
+      whitespace-nowrap text-km-dim;
+  }
+  .km-tag[data-tone] {
+    @apply border-transparent font-semibold;
+    background: color-mix(in srgb, var(--km-tone-fill) 20%, transparent);
+    color: var(--km-tone);
+  }
+
+  /* 延迟 / 丢包的分段条，一格 5 分钟。 */
+  .km-strip {
+    @apply mt-1 flex h-[9px] gap-[2px];
+  }
+  .km-strip i {
+    @apply flex-1 rounded-[1.5px];
+    background: var(--km-tone-fill, var(--color-km-track));
+  }
+
+  /* 节点卡片。整张可点，悬停时抬起。 */
+  .km-node-card {
+    @apply flex min-w-0 flex-col rounded-[20px] p-4 transition-[transform,background-color]
+      duration-200 sm:px-5 sm:py-[18px];
+  }
+  @media (hover: hover) {
+    .km-node-card:hover {
+      transform: translateY(-2px);
+      background: var(--color-km-panel-hover);
+    }
+  }
+
+  /* 圆形图标按钮。 */
+  .km-iconbtn {
+    @apply grid size-10 cursor-pointer place-items-center rounded-full text-km-text;
+  }
+
+  /* 分段切换：激活态反白，底色用正文色，文字用背景色。 */
+  .km-seg {
+    @apply flex h-10 items-center rounded-full p-[3px];
+  }
+  .km-seg button {
+    @apply h-8 flex-1 cursor-pointer rounded-full px-3.5 text-[13px] whitespace-nowrap text-km-dim;
+  }
+  .km-seg button:hover {
+    @apply text-km-text;
+  }
+  .km-seg button[aria-pressed='true'] {
+    @apply bg-km-text font-semibold text-km-bg;
+  }
+
+  /* 分组与时间区间的胶囊按钮，选中态同样反白。 */
+  .km-pill {
+    @apply inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px]
+      whitespace-nowrap text-km-dim;
+  }
+  .km-pill:hover {
+    @apply text-km-text;
+  }
+  .km-pill[aria-pressed='true'] {
+    @apply border-km-text bg-km-text font-semibold text-km-bg;
+  }
+
+  .km-menu {
+    @apply absolute top-12 right-0 z-30 min-w-[132px] rounded-2xl border border-km-border bg-km-tip
+      p-1.5;
+    box-shadow: var(--km-shadow);
+  }
+  .km-menu button {
+    @apply block w-full cursor-pointer rounded-xl px-3 py-2 text-left text-[13px] text-km-dim;
+  }
+  .km-menu button:hover {
+    @apply bg-km-chip text-km-text;
+  }
+  .km-menu button[aria-current='true'] {
+    @apply bg-km-chip font-semibold text-km-text;
+  }
+
+  .km-table {
+    @apply w-full min-w-[1080px] border-collapse text-[13px];
+  }
+  .km-table th {
+    @apply px-3 pt-4 pb-2.5 text-left text-[12px] font-medium whitespace-nowrap text-km-faint;
+  }
+  .km-table td {
+    @apply border-t border-km-hair px-3 py-2.5 align-middle leading-snug whitespace-nowrap;
+  }
+  .km-table :is(th, td):first-child {
+    @apply pl-5;
+  }
+  .km-table :is(th, td):last-child {
+    @apply pr-5;
+  }
+  .km-table tbody tr {
+    @apply cursor-pointer;
+  }
+  .km-table tbody tr:hover td {
+    @apply bg-km-chip;
+  }
+
+  /* 悬停提示，见 TipLayer。位置由脚本写，初始靠左上角才量得到完整宽度。 */
+  .km-tip {
+    @apply pointer-events-none fixed top-0 left-0 z-50 w-max rounded-xl border border-km-border
+      bg-km-tip px-3 py-2 text-[12px] leading-[1.7] text-km-dim;
+    max-width: min(360px, calc(100vw - 16px));
+    box-shadow: var(--km-shadow);
+  }
+  .km-tip div {
+    @apply flex items-baseline justify-between gap-5;
+  }
+  .km-tip b {
+    @apply font-semibold whitespace-nowrap text-km-text;
+  }
+
+  /* 骨架块。呼吸动画表达「正在加载」，静止的灰块容易被误读成渲染坏了。 */
+  .km-skeleton {
+    @apply block animate-pulse rounded-md bg-km-track;
   }
 }
 
@@ -354,83 +349,37 @@ body {
   }
   75%,
   100% {
-    transform: scale(3);
+    transform: scale(2.8);
     opacity: 0;
-  }
-}
-
-/*
- * 装饰背景：两团缓慢飘移的光晕。fixed 且不接收事件，既不随页面滚动，
- * 也不吞掉点击。只做 transform 动画，不触发重排。
- */
-@layer components {
-  .km-bg {
-    @apply pointer-events-none fixed inset-0 -z-10 overflow-hidden;
-    background: linear-gradient(180deg, #f3f5f8, #eceff4);
-  }
-
-  .dark .km-bg {
-    background: linear-gradient(180deg, #0e1015, #0a0c10);
-  }
-
-  .km-blob {
-    @apply absolute block size-[70vmax] rounded-full blur-[80px];
-  }
-
-  .km-blob-a {
-    @apply -top-[18vmax] -left-[12vmax];
-    background: rgb(59 130 246 / 0.09);
-    animation: km-drift-a 34s ease-in-out infinite alternate;
-  }
-
-  .dark .km-blob-a {
-    background: rgb(59 130 246 / 0.16);
-  }
-
-  .km-blob-b {
-    @apply -right-[16vmax] -bottom-[22vmax];
-    background: rgb(99 102 241 / 0.07);
-    animation: km-drift-b 44s ease-in-out infinite alternate;
-  }
-
-  .dark .km-blob-b {
-    background: rgb(99 102 241 / 0.11);
-  }
-}
-
-@keyframes km-drift-a {
-  to {
-    transform: translate(6vmax, 4vmax);
-  }
-}
-
-@keyframes km-drift-b {
-  to {
-    transform: translate(-5vmax, -3vmax);
   }
 }
 
 /* 尊重系统的「减少动态效果」：停掉动画，但每种状态仍然可辨认。 */
 @media (prefers-reduced-motion: reduce) {
-  .km-blob-a,
-  .km-blob-b {
-    animation: none;
-  }
   .km-dot-live::after {
     animation: none;
     opacity: 0.25;
     transform: scale(1.8);
   }
-  .km-bar {
+  .km-node-card,
+  .km-fill {
     transition: none;
   }
-  /* 骨架保持静止的灰块，仍然表达出「这里将来有内容」。 */
   .km-skeleton {
     animation: none;
   }
 }
 
-/* uPlot 自带的图例和坐标轴样式，调成和卡片表面一致。 */
+/* 系统开了「降低透明度」就给实底面板。 */
+@media (prefers-reduced-transparency: reduce) {
+  .km-glass {
+    background: var(--color-km-tip);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* uPlot 自带的图例和坐标轴样式，调成和面板一致。 */
 .uplot,
 .u-wrap {
   width: 100% !important;
@@ -443,9 +392,9 @@ body {
 /* 十字准线读数浮层。绝对定位在绘图区内，不接收事件以免抢走光标。 */
 @layer components {
   .km-chart-tip {
-    @apply pointer-events-none absolute top-1.5 z-30 hidden min-w-[118px] rounded-lg border
-      border-km-border2 bg-km-tip px-2.5 py-2 text-[11.5px] leading-[1.6]
-      shadow-[0_10px_28px_rgb(15_23_42/0.14)] dark:shadow-[0_10px_28px_rgb(0_0_0/0.55)];
+    @apply pointer-events-none absolute top-1.5 z-30 hidden min-w-[118px] rounded-xl border
+      border-km-border bg-km-tip px-2.5 py-2 text-[11.5px] leading-[1.6];
+    box-shadow: var(--km-shadow);
   }
 
   .km-chart-tip-time {

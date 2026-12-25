@@ -13,6 +13,9 @@ import { tooltipPlugin } from '../lib/uplot-tooltip'
 
 import 'uplot/dist/uPlot.min.css'
 
+/** canvas 读不到 CSS 变量，字体写在这里，和页面正文保持同一套。 */
+const AXIS_FONT = "11px Inter, system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif"
+
 export interface ChartSeries {
   label: string
   /** null 会让线断开。 */
@@ -37,7 +40,7 @@ interface ChartProps {
   height?: number
   /** 锁定 y 轴范围，比如百分比用 `[0, 100]`。 */
   range?: [number, number] | undefined
-  /** 这个值变化会强制重建；传入解析后的深浅色与皮肤名。 */
+  /** 这个值变化会强制重建；传入解析后的深浅色。 */
   rebuildKey?: string
   axisColor: string
   gridColor: string
@@ -48,8 +51,6 @@ interface ChartProps {
    * 阈值染色。传入时，曲线越过 `warn` / `bad` 的那一段分别换色，并在两条
    * 高度上画虚线。只对锁定了 y 轴范围的占用类图表有意义 —— 没有固定范围的
    * 话，80% 这个高度会随数据峰值上下移动，染色就失去了参照。
-   *
-   * 经典皮肤不传，维持 1.0 的单色曲线。
    */
   thresholds?: ChartThresholds | undefined
 }
@@ -222,15 +223,23 @@ export default function Chart({
           stroke: axisColor,
           grid: { show: false },
           ticks: { show: false },
-          font: '10px ui-monospace, monospace',
+          font: AXIS_FONT,
           size: 24,
-          space: 74,
+          space: 84,
+          // 和十字准线的时间写法一致。uPlot 自带的写法会在下方另起一行日期，这里放不下。
+          // 长区间的刻度都落在零点，这时只写日期。
+          values: (_self, ticks) => {
+            const labels = ticks.map((tick) => formatTime(tick))
+            return labels.every((label) => label.endsWith(' 00:00'))
+              ? labels.map((label) => label.slice(0, -' 00:00'.length))
+              : labels
+          },
         },
         {
           stroke: axisColor,
           grid: { stroke: gridColor, width: 1 },
           ticks: { show: false },
-          font: '10px ui-monospace, monospace',
+          font: AXIS_FONT,
           size: 46,
           values: (_self, ticks) => ticks.map((tick) => tickFormat(tick)),
         },

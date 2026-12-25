@@ -9,7 +9,7 @@
  * 键存在且合法」才算访客表达过偏好 —— 一旦写入过，后台改设置也不该把访客的
  * 选择顶掉。
  *
- * 状态放在模块级而不是各 hook 实例内：导航栏点一下切换，详情页的图表必须跟着
+ * 状态放在模块级而不是各 hook 实例内：导航栏切换之后，详情页的图表必须跟着
  * 重建（uPlot 的颜色在构造时就烧进 canvas，`var()` 对它无效）。每个组件各持
  * 一份 useState 的话，写入方之外的组件收不到通知 —— storage 事件不会在写入的
  * 那个标签页里触发，于是图表会留着上一套配色。
@@ -91,7 +91,6 @@ export function useAppearance(
   appearance: Appearance
   resolved: 'light' | 'dark'
   setAppearance: (next: Appearance) => void
-  cycle: () => void
 } {
   // 两个快照参数用同一个读取函数，原因见 hooks/useNodes.ts 的说明。
   const stored = useSyncExternalStore(subscribe, getChoice, getChoice)
@@ -121,9 +120,5 @@ export function useAppearance(
     emit()
   }, [])
 
-  const cycle = useCallback(() => {
-    setAppearance(resolved === 'dark' ? 'light' : 'dark')
-  }, [resolved, setAppearance])
-
-  return { appearance, resolved, setAppearance, cycle }
+  return { appearance, resolved, setAppearance }
 }
